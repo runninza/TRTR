@@ -1,0 +1,3313 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRTR RUNNING CREW — 크루 통합 관리 시스템</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard & Inter Fonts -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800;900&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS for .xlsx / .csv Import & Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            trtr: {
+              bg: '#09090B',
+              surface: '#141417',
+              card: '#1C1C21',
+              border: '#27272A',
+              neon: '#B8FF5A',
+              neonHover: '#A3E635',
+              neonDim: 'rgba(184, 255, 90, 0.12)',
+            }
+          },
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Inter', 'Pretendard', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #09090B;
+      color: #F4F4F5;
+      font-family: 'Pretendard', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090B;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272A;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3F3F46;
+    }
+    .neon-glow {
+      box-shadow: 0 0 20px rgba(184, 255, 90, 0.18);
+    }
+    .tab-active {
+      background-color: #B8FF5A !important;
+      color: #09090B !important;
+      font-weight: 800;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row bg-trtr-bg text-zinc-100 selection:bg-trtr-neon selection:text-black">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-zinc-900 border border-trtr-neon text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+      <span class="w-2.5 h-2.5 rounded-full bg-trtr-neon animate-pulse"></span>
+      <span id="toast-msg" class="text-xs sm:text-sm font-semibold">알림</span>
+    </div>
+  </div>
+
+  <!-- ==================== DESKTOP LEFT SIDEBAR ==================== -->
+  <aside class="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-trtr-surface border-r border-trtr-border p-6 justify-between z-30">
+    <div>
+      <!-- TRTR Official Brand Logo -->
+      <div class="mb-8 p-4 rounded-2xl bg-black border border-zinc-800 select-none">
+        <svg viewBox="0 0 340 185" class="w-full h-auto block" role="img" aria-label="TRTR RUNNING CREW - THIS RUN, THAT RUN.">
+          <g fill="#B8FF5A" font-family="'Inter', 'Pretendard', sans-serif" font-weight="900">
+            <!-- TRTR -->
+            <text x="6" y="45" font-size="52" letter-spacing="-2.5">TRTR</text>
+            <!-- Registered Trademark Symbol -->
+            <circle cx="151" cy="18" r="10.5" fill="none" stroke="#B8FF5A" stroke-width="2.6"/>
+            <text x="151" y="22.5" font-size="13" text-anchor="middle" font-weight="900">R</text>
+            <!-- RUNNING -->
+            <text x="6" y="94" font-size="51" letter-spacing="-2">RUNNING</text>
+            <!-- CREW -->
+            <text x="6" y="143" font-size="52" letter-spacing="-2">CREW</text>
+            <!-- Tagline -->
+            <text x="7" y="172" font-size="16.5" letter-spacing="0.4" font-weight="800">THIS RUN, THAT RUN.</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- 6 Main Tabs (통계 followed by 엑셀) -->
+      <nav class="space-y-1.5">
+        <button type="button" onclick="switchTab('members')" data-tab="members" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>명부</span>
+        </button>
+        <button type="button" onclick="switchTab('events')" data-tab="events" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
+          <i data-lucide="flame" class="w-4 h-4"></i>
+          <span>정기런 &amp; 벙</span>
+        </button>
+        <button type="button" onclick="switchTab('races')" data-tab="races" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
+          <i data-lucide="trophy" class="w-4 h-4"></i>
+          <span>대회 &amp; 응원</span>
+        </button>
+        <button type="button" onclick="switchTab('fuel')" data-tab="fuel" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
+          <i data-lucide="fuel" class="w-4 h-4"></i>
+          <span>유류비</span>
+        </button>
+        <button type="button" onclick="switchTab('stats')" data-tab="stats" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>통계</span>
+        </button>
+        <button type="button" onclick="switchTab('excel')" data-tab="excel" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
+          <i data-lucide="sheet" class="w-4 h-4"></i>
+          <span>엑셀</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Storage & Firebase Status -->
+    <div class="space-y-2 pt-4 border-t border-trtr-border">
+      <button type="button" onclick="openFirebaseModal()" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-between text-xs text-zinc-300 transition">
+        <span class="flex items-center gap-2">
+          <span id="firebase-dot" class="w-2 h-2 rounded-full bg-trtr-neon"></span>
+          <span id="firebase-status-label">로컬 저장 활성</span>
+        </span>
+        <span class="text-[11px] text-trtr-neon font-bold">DB 설정</span>
+      </button>
+      <button type="button" onclick="resetAllData()" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900 transition">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span>초기 샘플 데이터 복원</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== MOBILE TOP HEADER ==================== -->
+  <header class="lg:hidden sticky top-0 z-30 bg-black/95 backdrop-blur border-b border-trtr-border px-4 py-2.5 flex items-center justify-between">
+    <div class="select-none flex items-center">
+      <svg viewBox="0 0 340 185" class="h-11 w-auto block" role="img" aria-label="TRTR RUNNING CREW - THIS RUN, THAT RUN.">
+        <g fill="#B8FF5A" font-family="'Inter', 'Pretendard', sans-serif" font-weight="900">
+          <text x="4" y="45" font-size="52" letter-spacing="-2.5">TRTR</text>
+          <circle cx="149" cy="18" r="10.5" fill="none" stroke="#B8FF5A" stroke-width="2.6"/>
+          <text x="149" y="22.5" font-size="13" text-anchor="middle" font-weight="900">R</text>
+          <text x="4" y="94" font-size="51" letter-spacing="-2">RUNNING</text>
+          <text x="4" y="143" font-size="52" letter-spacing="-2">CREW</text>
+          <text x="5" y="172" font-size="16.5" letter-spacing="0.4" font-weight="800">THIS RUN, THAT RUN.</text>
+        </g>
+      </svg>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="openFirebaseModal()" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-trtr-neon font-semibold">
+        DB설정
+      </button>
+      <button type="button" onclick="resetAllData()" title="샘플 데이터 복원" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-400 hover:text-white flex items-center gap-1">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span>초기화</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT AREA ==================== -->
+  <main class="flex-1 lg:pl-72 pb-24 lg:pb-10 w-full max-w-full">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 lg:py-8">
+
+      <!-- =================================================================== -->
+      <!-- 1. 명부 (MEMBERS)                                                    -->
+      <!-- =================================================================== -->
+      <section id="tab-members" class="tab-section space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">크루원 명부</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">운영진 회비는 자동 면제(잠금)되며, 일반 회비와 NRC 상태는 목록에서 바로 전환됩니다.</p>
+          </div>
+          <button type="button" onclick="openMemberModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-sm transition neon-glow shrink-0">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>크루원 등록</span>
+          </button>
+        </div>
+
+        <!-- Summary Cards -->
+        <div id="member-summary-cards" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
+
+        <!-- Search & Role Filter -->
+        <div class="bg-trtr-surface border border-trtr-border p-3 sm:p-4 rounded-2xl flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="member-search" oninput="renderMembers()" placeholder="이름, 인스타(@ID), 전화번호 검색..." class="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-10 pr-3 py-2 text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-trtr-neon" />
+          </div>
+          <select id="member-role-filter" onchange="renderMembers()" class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:border-trtr-neon">
+            <option value="ALL">전체 역할 보기</option>
+            <option value="운영진">운영진</option>
+            <option value="정회원">정회원</option>
+            <option value="휴면">휴면</option>
+            <option value="탈퇴">탈퇴</option>
+            <option value="강퇴">강퇴</option>
+          </select>
+        </div>
+
+        <!-- Top Section: 활동 멤버 (운영진 · 정회원) -->
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden">
+          <div class="px-3.5 sm:px-4 py-3 border-b border-trtr-border bg-zinc-900/60 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-trtr-neon"></span>
+              <h2 class="text-xs sm:text-sm font-bold text-white">활동 멤버 (운영진 · 정회원)</h2>
+              <span id="active-members-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-trtr-neonDim text-trtr-neon border border-trtr-neon/30">0명</span>
+            </div>
+            <span class="text-[11px] text-zinc-500 hidden sm:inline">컬럼 헤더 클릭 시 정렬</span>
+          </div>
+
+          <div class="w-full">
+            <table class="w-full text-left border-collapse table-fixed sm:table-auto">
+              <thead>
+                <tr class="bg-zinc-950/70 border-b border-trtr-border text-[11px] sm:text-xs font-semibold text-zinc-400">
+                  <th onclick="sortMembers('name')" class="py-2.5 px-2 sm:px-4 w-[41%] sm:w-auto cursor-pointer hover:text-trtr-neon transition select-none">
+                    <div class="flex items-center gap-1">
+                      <span>이름 / 정보</span>
+                      <span class="member-sort-ind text-trtr-neon font-bold" data-key="name">↑</span>
+                    </div>
+                  </th>
+                  <th onclick="sortMembers('joinDate')" class="py-2.5 px-1 sm:px-3 w-[17%] sm:w-auto cursor-pointer hover:text-trtr-neon transition select-none">
+                    <div class="flex items-center gap-0.5">
+                      <span>가입일</span>
+                      <span class="member-sort-ind text-zinc-600" data-key="joinDate">↕</span>
+                    </div>
+                  </th>
+                  <th onclick="sortMembers('dues')" class="py-2.5 px-1 sm:px-3 w-[13%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">
+                    <div class="inline-flex items-center justify-center gap-0.5">
+                      <span>회비</span>
+                      <span class="member-sort-ind text-zinc-600" data-key="dues">↕</span>
+                    </div>
+                  </th>
+                  <th onclick="sortMembers('nrc')" class="py-2.5 px-1 sm:px-3 w-[11%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">
+                    <div class="inline-flex items-center justify-center gap-0.5">
+                      <span>NRC</span>
+                      <span class="member-sort-ind text-zinc-600" data-key="nrc">↕</span>
+                    </div>
+                  </th>
+                  <th class="py-2.5 px-1.5 sm:px-4 w-[18%] sm:w-auto text-right">관리</th>
+                </tr>
+              </thead>
+              <tbody id="active-members-tbody" class="divide-y divide-zinc-800/70 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Middle Section: 휴면 멤버 -->
+        <div class="bg-trtr-surface/90 border border-amber-500/25 rounded-2xl overflow-hidden">
+          <div class="px-3.5 sm:px-4 py-3 border-b border-zinc-800 bg-amber-950/20 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <h2 class="text-xs sm:text-sm font-bold text-amber-200">휴면 멤버</h2>
+              <span id="dormant-members-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">0명</span>
+            </div>
+            <span class="text-[11px] text-amber-300/70">휴면 기간 회비 면제</span>
+          </div>
+
+          <div class="w-full">
+            <table class="w-full text-left border-collapse table-fixed sm:table-auto">
+              <thead>
+                <tr class="bg-zinc-950/60 border-b border-zinc-800 text-[11px] sm:text-xs font-semibold text-zinc-400">
+                  <th onclick="sortMembers('name')" class="py-2 px-2 sm:px-4 w-[41%] sm:w-auto cursor-pointer hover:text-amber-200 select-none">이름 / 정보</th>
+                  <th onclick="sortMembers('joinDate')" class="py-2 px-1 sm:px-3 w-[17%] sm:w-auto cursor-pointer hover:text-amber-200 select-none">가입일</th>
+                  <th onclick="sortMembers('dues')" class="py-2 px-1 sm:px-3 w-[13%] sm:w-auto text-center cursor-pointer hover:text-amber-200 select-none">회비</th>
+                  <th onclick="sortMembers('nrc')" class="py-2 px-1 sm:px-3 w-[11%] sm:w-auto text-center cursor-pointer hover:text-amber-200 select-none">NRC</th>
+                  <th class="py-2 px-1.5 sm:px-4 w-[18%] sm:w-auto text-right">관리</th>
+                </tr>
+              </thead>
+              <tbody id="dormant-members-tbody" class="divide-y divide-zinc-800/60 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bottom Section: 탈퇴 · 강퇴 멤버 -->
+        <div class="bg-trtr-surface/75 border border-zinc-800 rounded-2xl overflow-hidden">
+          <div class="px-3.5 sm:px-4 py-3 border-b border-zinc-800 bg-zinc-900/30 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-zinc-500"></span>
+              <h2 class="text-xs sm:text-sm font-bold text-zinc-300">탈퇴 · 강퇴 멤버</h2>
+              <span id="inactive-members-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700">0명</span>
+            </div>
+            <span class="text-[11px] text-zinc-500">비활동 명부</span>
+          </div>
+
+          <div class="w-full">
+            <table class="w-full text-left border-collapse table-fixed sm:table-auto">
+              <thead>
+                <tr class="bg-zinc-950/50 border-b border-zinc-800 text-[11px] sm:text-xs font-semibold text-zinc-500">
+                  <th onclick="sortMembers('name')" class="py-2 px-2 sm:px-4 w-[41%] sm:w-auto cursor-pointer hover:text-zinc-300 select-none">이름 / 정보</th>
+                  <th onclick="sortMembers('joinDate')" class="py-2 px-1 sm:px-3 w-[17%] sm:w-auto cursor-pointer hover:text-zinc-300 select-none">가입일</th>
+                  <th onclick="sortMembers('dues')" class="py-2 px-1 sm:px-3 w-[13%] sm:w-auto text-center cursor-pointer hover:text-zinc-300 select-none">회비</th>
+                  <th onclick="sortMembers('nrc')" class="py-2 px-1 sm:px-3 w-[11%] sm:w-auto text-center cursor-pointer hover:text-zinc-300 select-none">NRC</th>
+                  <th class="py-2 px-1.5 sm:px-4 w-[18%] sm:w-auto text-right">관리</th>
+                </tr>
+              </thead>
+              <tbody id="inactive-members-tbody" class="divide-y divide-zinc-800/50 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- 2. 정기런 & 벙 (EVENTS)                                               -->
+      <!-- =================================================================== -->
+      <section id="tab-events" class="tab-section hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">정기런 &amp; 벙</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">정기런 및 자유 벙 일정을 개설하고 참가자를 체크하면 통계 랭킹에 자동 반영됩니다.</p>
+          </div>
+          <button type="button" onclick="openEventModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-sm transition neon-glow shrink-0">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>일정 등록</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="setEventFilter('ALL')" id="ev-filter-ALL" class="px-3.5 py-1.5 rounded-xl text-xs font-bold tab-active transition">전체</button>
+          <button type="button" onclick="setEventFilter('정기런')" id="ev-filter-정기런" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-trtr-surface border border-trtr-border text-zinc-400 hover:text-white transition">정기런</button>
+          <button type="button" onclick="setEventFilter('벙')" id="ev-filter-벙" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-trtr-surface border border-trtr-border text-zinc-400 hover:text-white transition">벙</button>
+        </div>
+
+        <div id="events-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- 3. 대회 & 응원 (RACES)                                                -->
+      <!-- =================================================================== -->
+      <section id="tab-races" class="tab-section hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">대회 &amp; 응원</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">대회 홈페이지·네이버지도 원클릭 링크와 출전·응원 명단을 코스별로 자동 분류합니다.</p>
+          </div>
+          <button type="button" onclick="openRaceModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-sm transition neon-glow shrink-0">
+            <i data-lucide="trophy" class="w-4 h-4"></i>
+            <span>대회 등록</span>
+          </button>
+        </div>
+
+        <div id="races-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- 4. 유류비 (FUEL CALCULATOR - 갈때/올때 분리)                          -->
+      <!-- =================================================================== -->
+      <section id="tab-fuel" class="tab-section hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">유류비 계산기</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">갈때와 올때 세로 열을 구분하여 운전자 부담률과 인당 정산액을 각각 독립 계산합니다.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadFuelSample()" class="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 transition">
+              예시 값 채우기
+            </button>
+            <button type="button" onclick="resetFuelCalculator()" class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>초기화</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <!-- Left: Calculator Table & Separated Cards -->
+          <div class="xl:col-span-7 bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden">
+            <div class="px-4 py-3.5 bg-zinc-900/90 border-b border-trtr-border flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                <span class="text-xs sm:text-sm font-bold text-white">유류비 계산 시트 (1대당 평균 입력)</span>
+              </div>
+              <span id="fuel-12k-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 border border-zinc-700">12,000원 기준: 대기</span>
+            </div>
+
+            <div class="w-full overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-zinc-950 border-b border-trtr-border text-xs font-bold">
+                    <th class="py-3.5 px-3 sm:px-4 w-[32%] text-zinc-300">항목</th>
+                    <th class="py-3.5 px-2.5 sm:px-3 w-[34%] text-center text-trtr-neon bg-emerald-950/55 border-l border-r border-emerald-500/30">
+                      <div class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-trtr-neon"></span>
+                        <span>갈때 (출발)</span>
+                      </div>
+                    </th>
+                    <th class="py-3.5 px-2.5 sm:px-3 w-[34%] text-center text-sky-400 bg-sky-950/55 border-l border-sky-500/30">
+                      <div class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                        <span>올때 (복귀)</span>
+                      </div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-800/80 text-xs sm:text-sm">
+                  <tr>
+                    <td class="py-2.5 px-3 sm:px-4 font-semibold text-zinc-200 bg-rose-950/10">차량 수 <span class="text-[11px] text-rose-400 font-normal">(대)</span></td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-emerald-950/25 border-l border-r border-emerald-500/20">
+                      <input type="number" id="fuel-go-cars" oninput="calculateFuel()" min="0" step="1" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-trtr-neon rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-sky-950/25 border-l border-sky-500/20">
+                      <input type="number" id="fuel-back-cars" oninput="calculateFuel()" min="0" step="1" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-sky-400 rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td class="py-2.5 px-3 sm:px-4 font-semibold text-zinc-200 bg-rose-950/10">총 인원 <span class="text-[11px] text-rose-400 font-normal">(운전자 포함)</span></td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-emerald-950/25 border-l border-r border-emerald-500/20">
+                      <input type="number" id="fuel-go-people" oninput="calculateFuel()" min="0" step="1" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-trtr-neon rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-sky-950/25 border-l border-sky-500/20">
+                      <input type="number" id="fuel-back-people" oninput="calculateFuel()" min="0" step="1" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-sky-400 rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td class="py-2.5 px-3 sm:px-4 font-semibold text-zinc-200 bg-rose-950/10">유류비 <span class="text-[11px] text-zinc-500 font-normal">(1대당)</span></td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-emerald-950/25 border-l border-r border-emerald-500/20">
+                      <input type="number" id="fuel-go-gas" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-trtr-neon rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-sky-950/25 border-l border-sky-500/20">
+                      <input type="number" id="fuel-back-gas" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-sky-400 rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td class="py-2.5 px-3 sm:px-4 font-semibold text-zinc-200 bg-rose-950/10">통행료 <span class="text-[11px] text-zinc-500 font-normal">(1대당)</span></td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-emerald-950/25 border-l border-r border-emerald-500/20">
+                      <input type="number" id="fuel-go-toll" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-trtr-neon rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-sky-950/25 border-l border-sky-500/20">
+                      <input type="number" id="fuel-back-toll" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-sky-400 rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td class="py-2.5 px-3 sm:px-4 font-semibold text-zinc-200 bg-rose-950/10">주차비 <span class="text-[11px] text-zinc-500 font-normal">(1대당)</span></td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-emerald-950/25 border-l border-r border-emerald-500/20">
+                      <input type="number" id="fuel-go-parking" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-trtr-neon rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-sky-950/25 border-l border-sky-500/20">
+                      <input type="number" id="fuel-back-parking" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-sky-400 rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td class="py-2.5 px-3 sm:px-4 font-semibold text-zinc-200 bg-rose-950/10">기타 <span class="text-[11px] text-zinc-500 font-normal">(1대당)</span></td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-emerald-950/25 border-l border-r border-emerald-500/20">
+                      <input type="number" id="fuel-go-etc" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-trtr-neon rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                    <td class="py-2 px-2 sm:px-2.5 bg-sky-950/25 border-l border-sky-500/20">
+                      <input type="number" id="fuel-back-etc" oninput="calculateFuel()" min="0" step="100" placeholder="0" class="w-full text-right font-display font-bold bg-zinc-950 border-2 border-rose-500/80 focus:border-sky-400 rounded-xl px-2.5 py-2 text-white placeholder-zinc-600 focus:outline-none transition" />
+                    </td>
+                  </tr>
+
+                  <tr class="border-t-2 border-zinc-700">
+                    <td class="py-3 px-3 sm:px-4 font-bold text-zinc-300 bg-zinc-900/80">운전자부담률</td>
+                    <td id="res-go-rate" class="py-3 px-3 sm:px-4 text-right font-display font-extrabold text-zinc-200 bg-emerald-950/35 border-l border-r border-emerald-500/20">-</td>
+                    <td id="res-back-rate" class="py-3 px-3 sm:px-4 text-right font-display font-extrabold text-zinc-200 bg-sky-950/35 border-l border-sky-500/20">-</td>
+                  </tr>
+
+                  <tr>
+                    <td class="py-3 px-3 sm:px-4 font-bold text-zinc-300 bg-zinc-900/60">편도 총비용</td>
+                    <td id="res-go-total" class="py-3 px-3 sm:px-4 text-right font-display font-bold text-white bg-emerald-950/35 border-l border-r border-emerald-500/20">0원</td>
+                    <td id="res-back-total" class="py-3 px-3 sm:px-4 text-right font-display font-bold text-white bg-sky-950/35 border-l border-sky-500/20">0원</td>
+                  </tr>
+
+                  <tr class="border-t border-zinc-700">
+                    <td class="py-3.5 px-3 sm:px-4 font-extrabold text-amber-300 bg-zinc-900/80">운전자 인당 정산액</td>
+                    <td id="res-go-driver" class="py-3.5 px-3 sm:px-4 text-right font-display font-black text-base text-amber-300 bg-emerald-950/45 border-l border-r border-emerald-500/25">0원</td>
+                    <td id="res-back-driver" class="py-3.5 px-3 sm:px-4 text-right font-display font-black text-base text-amber-300 bg-sky-950/45 border-l border-sky-500/25">0원</td>
+                  </tr>
+
+                  <tr class="border-t border-zinc-700">
+                    <td class="py-4 px-3 sm:px-4 font-extrabold text-white bg-zinc-900/90 text-xs sm:text-base">탑승자 인당 정산액</td>
+                    <td id="res-go-passenger" class="py-4 px-3 sm:px-4 text-right font-display font-black text-base sm:text-xl text-trtr-neon bg-emerald-950/60 border-l border-r border-emerald-500/35">0원</td>
+                    <td id="res-back-passenger" class="py-4 px-3 sm:px-4 text-right font-display font-black text-base sm:text-xl text-sky-300 bg-sky-950/60 border-l border-sky-500/35">0원</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Separated Summary Cards -->
+            <div class="p-4 bg-zinc-950/80 border-t border-trtr-border grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-xl bg-emerald-950/30 border border-emerald-500/30 p-3.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-extrabold text-trtr-neon flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-trtr-neon"></span>
+                    <span>갈때 정산 (인당)</span>
+                  </span>
+                  <span id="card-go-rate" class="text-[11px] font-semibold text-emerald-300/80">부담률 -</span>
+                </div>
+                <div class="flex items-center justify-between text-xs pt-1 border-t border-emerald-500/15">
+                  <span class="text-zinc-400">운전자 인당</span>
+                  <span id="card-go-driver" class="font-display font-bold text-amber-300">0원</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="font-bold text-zinc-200">탑승자 인당</span>
+                  <span id="card-go-passenger" class="font-display font-black text-base sm:text-lg text-trtr-neon">0원</span>
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-sky-950/30 border border-sky-500/30 p-3.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-extrabold text-sky-400 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                    <span>올때 정산 (인당)</span>
+                  </span>
+                  <span id="card-back-rate" class="text-[11px] font-semibold text-sky-300/80">부담률 -</span>
+                </div>
+                <div class="flex items-center justify-between text-xs pt-1 border-t border-sky-500/15">
+                  <span class="text-zinc-400">운전자 인당</span>
+                  <span id="card-back-driver" class="font-display font-bold text-amber-300">0원</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="font-bold text-zinc-200">탑승자 인당</span>
+                  <span id="card-back-passenger" class="font-display font-black text-base sm:text-lg text-sky-300">0원</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Copy Action Footer -->
+            <div class="p-4 bg-zinc-950 border-t border-trtr-border flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div id="fuel-alert-note" class="text-xs text-zinc-400">
+                * 한 대당 왕복 비용이 12,000원 초과 시 청구 대상입니다.
+              </div>
+              <button type="button" onclick="copyFuelResult()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition neon-glow shrink-0">
+                <i data-lucide="copy" class="w-4 h-4"></i>
+                <span>정산 결과 복사</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right: Spreadsheet Guide & Rules -->
+          <div class="xl:col-span-5 space-y-4">
+            <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-5 space-y-3">
+              <div class="flex items-center gap-2 pb-2.5 border-b border-trtr-border">
+                <span class="px-2.5 py-0.5 rounded-md bg-trtr-neon text-black font-extrabold text-xs">사용법</span>
+                <h2 class="text-sm sm:text-base font-bold text-white">유류비 계산기 입력 안내</h2>
+              </div>
+              <ul class="space-y-2.5 text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
+                <li class="flex items-start gap-2">
+                  <span class="text-rose-400 font-bold mt-0.5">•</span>
+                  <span><strong class="text-rose-400">빨간색 박스</strong>만 한 대당 평균 비용을 입력해주시면 자동 계산됩니다.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-trtr-neon font-bold mt-0.5">•</span>
+                  <span>차량마다 금액이 다르다면 모두 더해 <strong class="text-white">평균값</strong>을 넣어주세요.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-trtr-neon font-bold mt-0.5">•</span>
+                  <span>갈때, 올때 차량수가 다르다면 <strong class="text-white">12,000원 미만으로 쓴 차량은 제외</strong>합니다. (추가차량이 12,000원 이상인지 수기 계산)</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-trtr-neon font-bold mt-0.5">•</span>
+                  <span>차량을 빼더라도 <strong class="text-white">총인원에서 탑승객은 포함, 운전자는 제외</strong>해주세요.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-amber-400 font-bold mt-0.5">•</span>
+                  <span><strong class="text-amber-300">데이트👀</strong>로 판명 시 계산이 멈추는 것이 정상입니다. 탑승자끼리 편하신대로 정산하세요.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="text-trtr-neon font-bold mt-0.5">•</span>
+                  <span>오류 및 수정해야 할 사항은 <strong class="text-trtr-neon">이정현</strong>에게 문의해주세요.</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-5 space-y-3">
+              <div class="flex items-center gap-2 pb-2.5 border-b border-trtr-border">
+                <span class="px-2.5 py-0.5 rounded-md bg-zinc-800 text-trtr-neon border border-trtr-neon/30 font-extrabold text-xs">기준 안내</span>
+                <h2 class="text-sm sm:text-base font-bold text-white">부담률, 정산대상 기준</h2>
+              </div>
+              <div class="space-y-3 text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
+                <div class="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
+                  <div class="font-bold text-white mb-1">1. 정산 대상 금액 기준</div>
+                  <p class="text-zinc-400">유류비 + 통행료 + 주차비 왕복 합계가 <strong class="text-trtr-neon">12,000원 초과 시 청구 대상</strong> (네이버 지도 기준)</p>
+                </div>
+
+                <div class="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-2">
+                  <div class="font-bold text-white">2. 총인원 ÷ 차량대수 기준 운전자 부담률</div>
+                  <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg bg-pink-500/10 border border-pink-500/20">
+                    <span class="text-pink-300 font-semibold">2 이하</span>
+                    <span class="text-pink-200 font-bold">데이트👀 (개별 정산)</span>
+                  </div>
+                  <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                    <span class="text-amber-300 font-semibold">2 초과 ~ 3 이하</span>
+                    <span class="text-amber-200 font-bold">총비용 20%에서 운전자끼리 1/N</span>
+                  </div>
+                  <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg bg-trtr-neonDim border border-trtr-neon/25">
+                    <span class="text-trtr-neon font-semibold">3 초과</span>
+                    <span class="text-trtr-neon font-bold">운전자 면제 적용 (0%)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- 5. 통계 (STATS)                                                       -->
+      <!-- =================================================================== -->
+      <section id="tab-stats" class="tab-section hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">크루 활동 통계</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">기간별 정기런, 벙 참여·개최, 대회 참가 및 응원 랭킹을 한눈에 확인합니다.</p>
+          </div>
+
+          <!-- Period Filter -->
+          <div class="flex flex-wrap items-center gap-1.5 bg-trtr-surface p-1.5 rounded-xl border border-trtr-border">
+            <button type="button" onclick="setStatsPeriod('all')" id="stats-period-all" class="px-3 py-1.5 rounded-lg text-xs font-bold tab-active transition">전체</button>
+            <button type="button" onclick="setStatsPeriod('year')" id="stats-period-year" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition">년도별</button>
+            <button type="button" onclick="setStatsPeriod('month')" id="stats-period-month" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition">월별</button>
+
+            <select id="stats-year-select" onchange="renderStats()" class="hidden bg-zinc-900 border border-zinc-700 text-xs rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-trtr-neon">
+              <option value="2026">2026년</option>
+              <option value="2025">2025년</option>
+              <option value="2024">2024년</option>
+            </select>
+
+            <input type="month" id="stats-month-select" onchange="renderStats()" value="2026-12" class="hidden bg-zinc-900 border border-zinc-700 text-xs rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <!-- 4 Summary Cards -->
+        <div id="stats-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+        <!-- Personal Ranking Table (Single-line Horizontal Layout) -->
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden">
+          <div class="p-3.5 sm:p-5 border-b border-trtr-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-lg font-bold text-white flex items-center gap-2">
+                <span class="w-2 h-4 sm:h-5 rounded-full bg-trtr-neon"></span>
+                크루원 개인 활동 랭킹
+              </h2>
+              <p class="text-[11px] sm:text-xs text-zinc-400 mt-0.5">각 항목 헤더를 클릭하면 순위가 정렬됩니다.</p>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
+              <input type="checkbox" id="stats-include-inactive" onchange="renderStats()" class="rounded bg-zinc-900 border-zinc-700 text-trtr-neon focus:ring-0">
+              <span>탈퇴·강퇴 인원 포함</span>
+            </label>
+          </div>
+
+          <div class="w-full">
+            <table class="w-full text-left border-collapse table-fixed sm:table-auto">
+              <thead>
+                <tr class="bg-zinc-900/90 border-b border-trtr-border text-[10px] sm:text-xs font-bold text-zinc-400 whitespace-nowrap">
+                  <th class="py-3 px-0.5 sm:px-3 w-[9%] sm:w-14 text-center">순위</th>
+                  <th class="py-3 px-1 sm:px-4 w-[25%] sm:w-auto">이름</th>
+                  <th onclick="sortRanking('regular')" class="py-3 px-0.5 sm:px-3 w-[11%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">정기런</th>
+                  <th onclick="sortRanking('bungJoin')" class="py-3 px-0.5 sm:px-3 w-[11%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">벙참여</th>
+                  <th onclick="sortRanking('bungHost')" class="py-3 px-0.5 sm:px-3 w-[11%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">벙개최</th>
+                  <th onclick="sortRanking('raceRun')" class="py-3 px-0.5 sm:px-3 w-[10%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">대회</th>
+                  <th onclick="sortRanking('raceCheer')" class="py-3 px-0.5 sm:px-3 w-[10%] sm:w-auto text-center cursor-pointer hover:text-trtr-neon transition select-none">응원</th>
+                  <th onclick="sortRanking('total')" class="py-3 px-1 sm:px-4 w-[13%] sm:w-auto text-center cursor-pointer text-trtr-neon select-none">합계</th>
+                </tr>
+              </thead>
+              <tbody id="ranking-tbody" class="divide-y divide-zinc-800/70 text-[11px] sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- 6. 엑셀 (EXCEL & GOOGLE SHEETS SYNC TAB)                              -->
+      <!-- =================================================================== -->
+      <section id="tab-excel" class="tab-section hidden space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2.5">
+              <span>TRTR 엑셀 시트</span>
+              <span class="px-2 py-0.5 rounded-md bg-trtr-neonDim text-trtr-neon border border-trtr-neon/30 text-xs font-bold">수식 · 다중시트 · XLSX</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">실제 엑셀 수식(=SUM, =AVERAGE, =COUNT, =COUNTA, =IF 등), 시트 관리, 크루 데이터 연동 및 .xlsx 입출력을 지원합니다.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <a
+              href="https://docs.google.com/spreadsheets/d/1qoJkjT2P-ffAKFZ5rOd-8cTyckTdBtAbDyL2VW3ojtI/edit?usp=drivesdk"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-400 text-emerald-300 hover:text-black border border-emerald-500/40 text-xs font-extrabold transition"
+            >
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>운영진 구글시트 열기</span>
+            </a>
+
+            <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer transition">
+              <i data-lucide="upload" class="w-3.5 h-3.5 text-trtr-neon"></i>
+              <span>엑셀 불러오기</span>
+              <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" onchange="importExcelFile(event)" class="hidden" />
+            </label>
+
+            <button type="button" onclick="exportExcelFile()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black text-xs font-extrabold transition neon-glow">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>.xlsx 다운로드</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- App Data Quick Import Bar -->
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs text-zinc-300">
+            <span class="px-2 py-0.5 rounded bg-zinc-800 text-trtr-neon font-bold text-[11px]">앱 데이터 가져오기</span>
+            <span class="hidden sm:inline text-zinc-400">현재 시트에 앱 데이터를 즉시 불러옵니다:</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="syncAppMembersToSheet()" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-white inline-flex items-center gap-1 transition">
+              <i data-lucide="users" class="w-3 h-3 text-trtr-neon"></i>
+              <span>명부 가져오기</span>
+            </button>
+            <button type="button" onclick="syncAppRacesToSheet()" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-white inline-flex items-center gap-1 transition">
+              <i data-lucide="trophy" class="w-3 h-3 text-sky-400"></i>
+              <span>대회·응원 가져오기</span>
+            </button>
+            <button type="button" onclick="syncAppFuelToSheet()" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-white inline-flex items-center gap-1 transition">
+              <i data-lucide="fuel" class="w-3 h-3 text-amber-400"></i>
+              <span>유류비 정산 가져오기</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Spreadsheet Workbench -->
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden flex flex-col">
+          <!-- Toolbar -->
+          <div class="px-3 py-2 bg-zinc-900/90 border-b border-trtr-border flex flex-wrap items-center gap-1.5 text-xs">
+            <button type="button" onclick="toggleCellStyle('bold')" title="굵게" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-display font-black text-white">B</button>
+            <button type="button" onclick="toggleCellStyle('comma')" title="천 단위 콤마 서식" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-display font-bold text-trtr-neon">₩,000</button>
+
+            <div class="h-4 w-px bg-zinc-800 mx-0.5"></div>
+
+            <button type="button" onclick="setCellAlign('left')" title="왼쪽 정렬" class="p-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-zinc-300"><i data-lucide="align-left" class="w-3.5 h-3.5"></i></button>
+            <button type="button" onclick="setCellAlign('center')" title="가운데 정렬" class="p-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-zinc-300"><i data-lucide="align-center" class="w-3.5 h-3.5"></i></button>
+            <button type="button" onclick="setCellAlign('right')" title="오른쪽 정렬" class="p-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-zinc-300"><i data-lucide="align-right" class="w-3.5 h-3.5"></i></button>
+
+            <div class="h-4 w-px bg-zinc-800 mx-0.5"></div>
+
+            <span class="text-[11px] text-zinc-500 hidden sm:inline">배경:</span>
+            <button type="button" onclick="setCellBg('neon')" title="네온그린 강조" class="w-5 h-5 rounded-md bg-trtr-neon/30 border border-trtr-neon"></button>
+            <button type="button" onclick="setCellBg('yellow')" title="옐로우 강조" class="w-5 h-5 rounded-md bg-amber-400/30 border border-amber-400"></button>
+            <button type="button" onclick="setCellBg('red')" title="레드 경고 강조" class="w-5 h-5 rounded-md bg-rose-500/30 border border-rose-500"></button>
+            <button type="button" onclick="setCellBg('')" title="배경색 초기화" class="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-700 text-[10px] text-zinc-400 hover:text-white">없음</button>
+
+            <div class="h-4 w-px bg-zinc-800 mx-0.5"></div>
+
+            <button type="button" onclick="addSheetRow()" class="px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-semibold text-zinc-200">+ 행</button>
+            <button type="button" onclick="deleteSheetRow()" class="px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-rose-950 border border-zinc-800 text-[11px] font-semibold text-zinc-400 hover:text-rose-300">- 행</button>
+            <button type="button" onclick="addSheetCol()" class="px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-semibold text-zinc-200">+ 열</button>
+            <button type="button" onclick="deleteSheetCol()" class="px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-rose-950 border border-zinc-800 text-[11px] font-semibold text-zinc-400 hover:text-rose-300">- 열</button>
+          </div>
+
+          <!-- Formula Bar (fx) -->
+          <div class="px-3 py-2 bg-zinc-950 border-b border-trtr-border flex items-center gap-2">
+            <div id="excel-active-cell-ref" class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 font-display font-extrabold text-xs text-trtr-neon min-w-[54px] text-center">
+              A1
+            </div>
+            <div class="font-display italic font-black text-xs text-zinc-500 select-none px-1">fx</div>
+            <input
+              type="text"
+              id="excel-formula-input"
+              oninput="handleFormulaBarInput(this.value)"
+              onkeydown="handleFormulaBarKeydown(event)"
+              placeholder="값 또는 수식 입력 (예: =SUM(B2:B8), =AVERAGE(C2:C5), =B2*C2)"
+              class="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 focus:border-trtr-neon rounded-lg px-3 py-1.5 text-xs sm:text-sm font-mono text-white placeholder-zinc-600 focus:outline-none"
+            />
+          </div>
+
+          <!-- Grid -->
+          <div class="w-full overflow-x-auto max-h-[500px] overflow-y-auto relative bg-zinc-950">
+            <table id="excel-grid-table" class="border-collapse text-xs select-none min-w-full"></table>
+          </div>
+
+          <!-- Sheet Tabs Bar -->
+          <div class="px-2.5 py-2 bg-zinc-900 border-t border-trtr-border flex items-center justify-between gap-2 overflow-x-auto">
+            <div id="excel-sheet-tabs" class="flex items-center gap-1.5"></div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="addNewExcelSheet()" class="px-2.5 py-1 rounded-lg bg-trtr-neonDim hover:bg-trtr-neon text-trtr-neon hover:text-black border border-trtr-neon/30 text-xs font-bold transition">
+                + 새 시트
+              </button>
+              <button type="button" onclick="renameCurrentExcelSheet()" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] font-semibold">
+                이름변경
+              </button>
+              <button type="button" onclick="deleteCurrentExcelSheet()" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-rose-950 text-zinc-400 hover:text-rose-400 text-[11px] font-semibold">
+                삭제
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION (6 TABS) ==================== -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-black/95 backdrop-blur border-t border-trtr-border grid grid-cols-6 py-1.5 px-0.5">
+    <button type="button" onclick="switchTab('members')" data-tab="members" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-medium text-zinc-400">
+      <i data-lucide="users" class="w-4 h-4 mb-1"></i>
+      <span>명부</span>
+    </button>
+    <button type="button" onclick="switchTab('events')" data-tab="events" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-medium text-zinc-400">
+      <i data-lucide="flame" class="w-4 h-4 mb-1"></i>
+      <span>정기런·벙</span>
+    </button>
+    <button type="button" onclick="switchTab('races')" data-tab="races" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-medium text-zinc-400">
+      <i data-lucide="trophy" class="w-4 h-4 mb-1"></i>
+      <span>대회·응원</span>
+    </button>
+    <button type="button" onclick="switchTab('fuel')" data-tab="fuel" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-medium text-zinc-400">
+      <i data-lucide="fuel" class="w-4 h-4 mb-1"></i>
+      <span>유류비</span>
+    </button>
+    <button type="button" onclick="switchTab('stats')" data-tab="stats" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-medium text-zinc-400">
+      <i data-lucide="bar-chart-3" class="w-4 h-4 mb-1"></i>
+      <span>통계</span>
+    </button>
+    <button type="button" onclick="switchTab('excel')" data-tab="excel" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-medium text-zinc-400">
+      <i data-lucide="sheet" class="w-4 h-4 mb-1"></i>
+      <span>엑셀</span>
+    </button>
+  </nav>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 1: 크루원 등록 / 수정                                           -->
+  <!-- =================================================================== -->
+  <div id="member-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-trtr-border pb-3">
+        <h3 id="member-modal-title" class="text-lg font-bold text-white">크루원 등록</h3>
+        <button type="button" onclick="closeModal('member-modal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveMember(event)" class="space-y-3.5">
+        <input type="hidden" id="m-id" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">이름 *</label>
+            <input type="text" id="m-name" required placeholder="홍길동" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">전화번호</label>
+            <input type="tel" id="m-phone" placeholder="010-1234-5678" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">인스타그램 계정</label>
+            <input type="text" id="m-insta" placeholder="@trtr_runner" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">MBTI</label>
+            <select id="m-mbti" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon">
+              <option value="미입력">미입력</option>
+              <option value="ENFP">ENFP</option><option value="ENFJ">ENFJ</option>
+              <option value="ENTP">ENTP</option><option value="ENTJ">ENTJ</option>
+              <option value="ESFP">ESFP</option><option value="ESFJ">ESFJ</option>
+              <option value="ESTP">ESTP</option><option value="ESTJ">ESTJ</option>
+              <option value="INFP">INFP</option><option value="INFJ">INFJ</option>
+              <option value="INTP">INTP</option><option value="INTJ">INTJ</option>
+              <option value="ISFP">ISFP</option><option value="ISFJ">ISFJ</option>
+              <option value="ISTP">ISTP</option><option value="ISTJ">ISTJ</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">역할 *</label>
+            <select id="m-role" onchange="handleRoleDuesLock()" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon">
+              <option value="운영진">운영진</option>
+              <option value="정회원" selected>정회원</option>
+              <option value="휴면">휴면</option>
+              <option value="탈퇴">탈퇴</option>
+              <option value="강퇴">강퇴</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">정회원 가입일</label>
+            <input type="date" id="m-joinDate" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">회비 납부 유무</label>
+            <select id="m-dues" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon disabled:opacity-60 disabled:cursor-not-allowed">
+              <option value="납부">납부</option>
+              <option value="미납">미납</option>
+              <option value="면제" disabled hidden>면제 (운영진·휴면)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">NRC 가입 유무</label>
+            <select id="m-nrc" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon">
+              <option value="O">가입 (O)</option>
+              <option value="X">미가입 (X)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">경고</label>
+            <select id="m-warning" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon">
+              <option value="없음">없음</option>
+              <option value="1차">1차 경고</option>
+              <option value="2차">2차 경고</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- PB Records (Stored in data & editable in modal, hidden on main table) -->
+        <div class="p-3 rounded-xl bg-zinc-900/75 border border-zinc-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-trtr-neon">개인 최고 기록 (PB)</span>
+            <span class="text-[10px] text-zinc-500">명부 목록에는 표시되지 않습니다</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">10K PB</label>
+              <input type="text" id="m-pb10k" placeholder="42:30" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-display text-white focus:outline-none focus:border-trtr-neon" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Half PB</label>
+              <input type="text" id="m-pbHalf" placeholder="1:34:10" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-display text-white focus:outline-none focus:border-trtr-neon" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Full PB</label>
+              <input type="text" id="m-pbFull" placeholder="3:19:45" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-display text-white focus:outline-none focus:border-trtr-neon" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">경고 사유 및 메모</label>
+          <textarea id="m-warningNote" rows="2" placeholder="1·2차 경고 사유 또는 운영진 참고 메모를 입력하세요" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between pt-2">
+          <button type="button" id="m-delete-btn" onclick="deleteMemberFromModal()" class="hidden px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white text-xs font-bold transition">
+            크루원 삭제
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeModal('member-modal')" class="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-sm">취소</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-sm">저장하기</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 2: 정기런 & 벙 등록 / 수정                                       -->
+  <!-- =================================================================== -->
+  <div id="event-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-trtr-border pb-3">
+        <h3 id="event-modal-title" class="text-lg font-bold text-white">일정 등록</h3>
+        <button type="button" onclick="closeModal('event-modal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveEvent(event)" class="space-y-3.5">
+        <input type="hidden" id="ev-id" />
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">구분 *</label>
+            <select id="ev-type" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon">
+              <option value="정기런">정기런</option>
+              <option value="벙">벙</option>
+            </select>
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs text-zinc-400 mb-1">제목 *</label>
+            <input type="text" id="ev-title" required placeholder="예: 12월 2주차 수요일 반포 정기런" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">주최자 (가나다 순) *</label>
+            <select id="ev-hostId" onchange="autoSyncEventAdminCheck()" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon"></select>
+          </div>
+          <div class="flex flex-col justify-end pb-2">
+            <label class="flex items-center gap-2 text-xs sm:text-sm text-zinc-200 cursor-pointer select-none">
+              <input type="checkbox" id="ev-isAdminHost" class="w-4 h-4 rounded bg-zinc-900 border-zinc-700 text-trtr-neon focus:ring-0" />
+              <span>운영진 여부</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">일시 *</label>
+            <input type="datetime-local" id="ev-datetime" required class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">장소 *</label>
+            <input type="text" id="ev-location" required placeholder="예: 반포한강공원 달빛광장" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs text-zinc-400">참가자 선택 (<span id="ev-part-count" class="text-trtr-neon font-bold">0</span>명 · 가나다 순)</label>
+            <button type="button" onclick="toggleAllEventParticipants()" class="text-[11px] text-trtr-neon hover:underline">전체선택/해제</button>
+          </div>
+          <div id="ev-participants-box" class="max-h-40 overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">메모</label>
+          <textarea id="ev-memo" rows="2" placeholder="페이스 그룹, 코스 거리, 뒤풀이 안내 등" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('event-modal')" class="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-sm">취소</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-sm">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 3: 대회 & 응원 등록 / 수정                                       -->
+  <!-- =================================================================== -->
+  <div id="race-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-xl p-5 sm:p-6 space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-trtr-border pb-3">
+        <h3 id="race-modal-title" class="text-lg font-bold text-white">대회 등록</h3>
+        <button type="button" onclick="closeModal('race-modal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveRace(event)" class="space-y-3.5">
+        <input type="hidden" id="rc-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">대회명 *</label>
+            <input type="text" id="rc-name" required placeholder="예: 2026 서울마라톤" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">홈페이지 링크 (URL)</label>
+            <input type="text" id="rc-homepageUrl" placeholder="https://marathon.com" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">장소 *</label>
+            <input type="text" id="rc-location" required placeholder="예: 광화문광장 / 잠실" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">네이버지도 링크 (URL)</label>
+            <input type="text" id="rc-naverMapUrl" placeholder="https://naver.me/..." class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">일시 *</label>
+          <input type="datetime-local" id="rc-datetime" required class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon" />
+        </div>
+
+        <!-- Roster Members Selection (Sorted 가나다 순) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs text-zinc-400">참가자 및 코스 배정 (가나다 순)</label>
+            <span class="text-[11px] text-zinc-500">체크 후 코스 선택</span>
+          </div>
+          <div id="rc-members-box" class="max-h-44 overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-xl p-2 space-y-1.5"></div>
+        </div>
+
+        <!-- Manual Non-Roster Entry (Single Horizontal Row even on Mobile) -->
+        <div class="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-trtr-neon">명부에 없는 인원 수기 추가</span>
+            <span class="text-[10px] text-zinc-500">외부 게스트 · 지인</span>
+          </div>
+          <div class="flex items-center gap-1.5 w-full">
+            <input
+              type="text"
+              id="rc-manual-name"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();addManualRacePerson();}"
+              placeholder="이름 입력"
+              class="min-w-0 flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-trtr-neon"
+            />
+            <select
+              id="rc-manual-course"
+              class="shrink-0 bg-zinc-950 border border-zinc-800 rounded-lg px-1.5 py-1.5 text-xs text-white focus:outline-none focus:border-trtr-neon"
+            >
+              <option value="Full">Full</option>
+              <option value="Half">Half</option>
+              <option value="10K">10K</option>
+              <option value="기타">기타</option>
+              <option value="응원">응원</option>
+            </select>
+            <button
+              type="button"
+              onclick="addManualRacePerson()"
+              class="shrink-0 px-2.5 py-1.5 rounded-lg bg-trtr-neon hover:bg-trtr-neonHover text-black font-extrabold text-xs whitespace-nowrap transition"
+            >
+              + 추가
+            </button>
+          </div>
+          <div id="rc-manual-list" class="flex flex-wrap gap-1.5 pt-1"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">메모</label>
+          <textarea id="rc-memo" rows="2" placeholder="집결 시간, 응원 포인트, 단체 사진 안내 등" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-trtr-neon"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('race-modal')" class="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-sm">취소</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-sm">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 4: FIREBASE CONFIG MODAL (OPTIONAL CLOUD SYNC)                -->
+  <!-- =================================================================== -->
+  <div id="firebase-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-md p-5 sm:p-6 space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-trtr-border pb-3">
+        <h3 class="text-lg font-bold text-white">저장소 및 Firebase 연동 설정</h3>
+        <button type="button" onclick="closeModal('firebase-modal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="space-y-3 text-xs text-zinc-300">
+        <p class="text-zinc-400 leading-relaxed">
+          기본적으로 브라우저 <strong class="text-trtr-neon">localStorage</strong>에 자동 저장되며, 추후 Firebase Realtime/Firestore 연동 구성을 저장해 둘 수 있습니다.
+        </p>
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Firebase Project ID (선택)</label>
+          <input type="text" id="fb-project-id" placeholder="trtr-running-crew" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-trtr-neon" />
+        </div>
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Firebase Config JSON (선택)</label>
+          <textarea id="fb-config-json" rows="4" placeholder='{"apiKey":"...","projectId":"..."}' class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-trtr-neon"></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <button type="button" onclick="clearFirebaseConfig()" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-rose-950 text-zinc-400 hover:text-rose-300 text-xs font-semibold">
+            로컬 전용으로 전환
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeModal('firebase-modal')" class="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-xs">닫기</button>
+            <button type="button" onclick="saveFirebaseConfig()" class="px-4 py-2 rounded-xl bg-trtr-neon hover:bg-trtr-neonHover text-black font-bold text-xs">설정 저장</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- APPLICATION SCRIPT                                                  -->
+  <!-- =================================================================== -->
+  <script>
+    // ---------- 1. INITIAL SAMPLE DATA ----------
+    const INITIAL_DATA = {
+      members: [
+        {
+          id: 'm1', name: '성상엽', phone: '010-2345-6789', insta: '@sangyeop_run',
+          mbti: 'ENTJ', role: '운영진', joinDate: '2024-03-01', dues: '면제', nrc: 'O',
+          warning: '없음', pb10k: '39:12', pbHalf: '1:27:40', pbFull: '3:08:15', warningNote: ''
+        },
+        {
+          id: 'm2', name: '이정현', phone: '010-3456-7890', insta: '@junghyun_trtr',
+          mbti: 'ENFP', role: '운영진', joinDate: '2024-03-01', dues: '면제', nrc: 'O',
+          warning: '없음', pb10k: '41:05', pbHalf: '1:32:18', pbFull: '3:18:50', warningNote: ''
+        },
+        {
+          id: 'm3', name: '권성은', phone: '010-4567-8901', insta: '@seongeun.run',
+          mbti: 'ISFJ', role: '운영진', joinDate: '2024-04-15', dues: '면제', nrc: 'O',
+          warning: '없음', pb10k: '46:20', pbHalf: '1:44:02', pbFull: '', warningNote: ''
+        },
+        {
+          id: 'm4', name: '김도윤', phone: '010-5678-1234', insta: '@doyun_pace',
+          mbti: 'ISTP', role: '정회원', joinDate: '2024-06-10', dues: '납부', nrc: 'O',
+          warning: '없음', pb10k: '43:45', pbHalf: '1:38:10', pbFull: '3:32:00', warningNote: ''
+        },
+        {
+          id: 'm5', name: '박지훈', phone: '010-6789-2345', insta: '@jihoon_km',
+          mbti: 'ESTP', role: '정회원', joinDate: '2024-08-22', dues: '미납', nrc: 'X',
+          warning: '없음', pb10k: '45:10', pbHalf: '1:41:25', pbFull: '', warningNote: ''
+        },
+        {
+          id: 'm6', name: '이서연', phone: '010-7890-3456', insta: '@seoyeon_jogs',
+          mbti: 'INFP', role: '정회원', joinDate: '2024-09-05', dues: '납부', nrc: 'O',
+          warning: '1차', pb10k: '52:40', pbHalf: '1:58:12', pbFull: '', warningNote: '11월 정기런 지각 2회 누적'
+        },
+        {
+          id: 'm7', name: '최민준', phone: '010-8901-4567', insta: '@minjun_trtr',
+          mbti: 'INTJ', role: '탈퇴', joinDate: '2024-03-20', dues: '미납', nrc: 'O',
+          warning: '없음', pb10k: '44:00', pbHalf: '', pbFull: '', warningNote: '이사 사유로 자진 탈퇴'
+        },
+        {
+          id: 'm8', name: '한예진', phone: '010-9012-5678', insta: '@yejin_run',
+          mbti: 'ESFJ', role: '강퇴', joinDate: '2024-05-01', dues: '미납', nrc: 'X',
+          warning: '2차', pb10k: '', pbHalf: '', pbFull: '', warningNote: '회비 장기 미납 및 무단 불참 누적'
+        }
+      ],
+      events: [
+        {
+          id: 'ev1', type: '정기런', title: '12월 1주차 반포한강 정기런',
+          hostId: 'm1', isAdminHost: true, datetime: '2026-12-02T19:30',
+          location: '반포한강공원 달빛광장', participants: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'],
+          memo: '530/600 페이스 그룹 운영, 종료 후 스트레칭'
+        },
+        {
+          id: 'ev2', type: '정기런', title: '12월 2주차 잠실 트랙 인터벌',
+          hostId: 'm2', isAdminHost: true, datetime: '2026-12-09T19:30',
+          location: '잠실종합운동장 보조경기장', participants: ['m1', 'm2', 'm4', 'm6'],
+          memo: '1000m x 5회 인터벌 세션'
+        },
+        {
+          id: 'ev3', type: '벙', title: '토요일 아침 남산 업힐 벙',
+          hostId: 'm4', isAdminHost: false, datetime: '2026-12-05T08:00',
+          location: '남산 북측순환로 입구', participants: ['m2', 'm4', 'm5'],
+          memo: '남산 2회전 후 카페 티타임'
+        },
+        {
+          id: 'ev4', type: '벙', title: '11월 여의도 회복 조깅 벙',
+          hostId: 'm3', isAdminHost: true, datetime: '2026-11-21T10:00',
+          location: '여의나루역 2번 출구', participants: ['m1', 'm3', 'm4', 'm6'],
+          memo: '630 페이스로 가볍게 7K 회복런'
+        }
+      ],
+      races: [
+        {
+          id: 'rc1',
+          name: '2026 시즌마감 마라톤',
+          homepageUrl: 'https://www.marathon.example.kr',
+          datetime: '2026-12-06T08:00',
+          location: '여의도공원 문화의마당',
+          naverMapUrl: 'https://map.naver.com',
+          participants: [
+            { memberId: 'm1', course: 'Full' },
+            { memberId: 'm4', course: 'Full' },
+            { memberId: 'm2', course: 'Half' },
+            { memberId: 'm5', course: '10K' },
+            { memberId: 'm6', course: '10K' },
+            { memberId: 'm3', course: '응원' },
+            { customName: '정우성', course: '응원' }
+          ],
+          memo: '여의도역 3번 출구 앞 07:00 집결, 응원 깃발 지참'
+        },
+        {
+          id: 'rc2',
+          name: '2026 서울하프마라톤',
+          homepageUrl: 'https://www.seoulhalf.example.kr',
+          datetime: '2026-04-26T08:00',
+          location: '광화문광장',
+          naverMapUrl: 'https://map.naver.com',
+          participants: [
+            { memberId: 'm1', course: 'Half' },
+            { memberId: 'm2', course: 'Half' },
+            { memberId: 'm3', course: '10K' }
+          ],
+          memo: '완주 후 단체 사진 촬영'
+        }
+      ],
+      firebaseConfig: null
+    };
+
+    const STORAGE_KEY = 'TRTR_CREW_STABLE_V3';
+    let appData = loadData();
+    let activeTab = 'members';
+    let memberSortKey = 'name';
+    let memberSortAsc = true;
+    let eventFilter = 'ALL';
+    let statsPeriod = 'all';
+    let rankingSortKey = 'total';
+    let rankingSortAsc = false;
+    let manualRacePeople = [];
+
+    // Excel Spreadsheet State
+    let activeSheetIdx = 0;
+    let selectedCell = { r: 0, c: 0 };
+    let editingCell = null;
+
+    function createDefaultSheets() {
+      return [
+        {
+          name: '인적사항',
+          rows: 15,
+          cols: 10,
+          cells: {
+            '0,0': { v: '이름', bold: true, align: 'center', bg: 'neon' },
+            '0,1': { v: '역할', bold: true, align: 'center', bg: 'neon' },
+            '0,2': { v: '전화번호', bold: true, align: 'center', bg: 'neon' },
+            '0,3': { v: 'MBTI', bold: true, align: 'center', bg: 'neon' },
+            '0,4': { v: '인스타', bold: true, align: 'center', bg: 'neon' },
+            '0,5': { v: '가입일', bold: true, align: 'center', bg: 'neon' },
+            '0,6': { v: '회비', bold: true, align: 'center', bg: 'neon' },
+            '0,7': { v: 'NRC', bold: true, align: 'center', bg: 'neon' },
+            '0,8': { v: '경고', bold: true, align: 'center', bg: 'neon' },
+            '1,0': { v: '성상엽', align: 'center' }, '1,1': { v: '운영진', align: 'center' }, '1,2': { v: '010-2345-6789', align: 'center' }, '1,3': { v: 'ENTJ', align: 'center' }, '1,4': { v: '@sangyeop_run' }, '1,5': { v: '2024-03-01', align: 'center' }, '1,6': { v: '면제', align: 'center' }, '1,7': { v: 'O', align: 'center' }, '1,8': { v: '없음', align: 'center' },
+            '2,0': { v: '이정현', align: 'center' }, '2,1': { v: '운영진', align: 'center' }, '2,2': { v: '010-3456-7890', align: 'center' }, '2,3': { v: 'ENFP', align: 'center' }, '2,4': { v: '@junghyun_trtr' }, '2,5': { v: '2024-03-01', align: 'center' }, '2,6': { v: '면제', align: 'center' }, '2,7': { v: 'O', align: 'center' }, '2,8': { v: '없음', align: 'center' },
+            '3,0': { v: '권성은', align: 'center' }, '3,1': { v: '운영진', align: 'center' }, '3,2': { v: '010-4567-8901', align: 'center' }, '3,3': { v: 'ISFJ', align: 'center' }, '3,4': { v: '@seongeun.run' }, '3,5': { v: '2024-04-15', align: 'center' }, '3,6': { v: '면제', align: 'center' }, '3,7': { v: 'O', align: 'center' }, '3,8': { v: '없음', align: 'center' },
+            '5,0': { v: '집계 인원', bold: true, bg: 'yellow' },
+            '5,1': { v: '=COUNTA(A2:A4)', bold: true, align: 'center', bg: 'yellow' }
+          }
+        },
+        {
+          name: '운영진 벙',
+          rows: 12,
+          cols: 7,
+          cells: {
+            '0,0': { v: '일시', bold: true, align: 'center', bg: 'neon' },
+            '0,1': { v: '벙 제목', bold: true, align: 'center', bg: 'neon' },
+            '0,2': { v: '주최자', bold: true, align: 'center', bg: 'neon' },
+            '0,3': { v: '참가인원', bold: true, align: 'center', bg: 'neon' },
+            '1,0': { v: '2026-12-02', align: 'center' }, '1,1': { v: '반포한강 정기런' }, '1,2': { v: '성상엽', align: 'center' }, '1,3': { v: '6', align: 'right' },
+            '2,0': { v: '2026-12-09', align: 'center' }, '2,1': { v: '잠실 트랙 인터벌' }, '2,2': { v: '이정현', align: 'center' }, '2,3': { v: '4', align: 'right' },
+            '3,2': { v: '합계', bold: true, align: 'right', bg: 'yellow' },
+            '3,3': { v: '=SUM(D2:D3)', bold: true, align: 'right', bg: 'yellow' }
+          }
+        },
+        {
+          name: '크루원벙',
+          rows: 12,
+          cols: 7,
+          cells: {
+            '0,0': { v: '일시', bold: true, align: 'center', bg: 'neon' },
+            '0,1': { v: '벙 제목', bold: true, align: 'center', bg: 'neon' },
+            '0,2': { v: '주최자', bold: true, align: 'center', bg: 'neon' },
+            '0,3': { v: '참가인원', bold: true, align: 'center', bg: 'neon' },
+            '1,0': { v: '2026-12-05', align: 'center' }, '1,1': { v: '남산 업힐 벙' }, '1,2': { v: '김도윤', align: 'center' }, '1,3': { v: '3', align: 'right' }
+          }
+        },
+        {
+          name: '대회런',
+          rows: 12,
+          cols: 8,
+          cells: {
+            '0,0': { v: '대회명', bold: true, align: 'center', bg: 'neon' },
+            '0,1': { v: 'Full', bold: true, align: 'center', bg: 'neon' },
+            '0,2': { v: 'Half', bold: true, align: 'center', bg: 'neon' },
+            '0,3': { v: '10K', bold: true, align: 'center', bg: 'neon' },
+            '0,4': { v: '응원', bold: true, align: 'center', bg: 'neon' },
+            '0,5': { v: '합계', bold: true, align: 'center', bg: 'neon' },
+            '1,0': { v: '2026 시즌마감 마라톤' }, '1,1': { v: '2', align: 'right' }, '1,2': { v: '1', align: 'right' }, '1,3': { v: '2', align: 'right' }, '1,4': { v: '2', align: 'right' }, '1,5': { v: '=SUM(B2:E2)', bold: true, align: 'right', bg: 'yellow' }
+          }
+        },
+        {
+          name: '경고리스트',
+          rows: 10,
+          cols: 6,
+          cells: {
+            '0,0': { v: '이름', bold: true, align: 'center', bg: 'red' },
+            '0,1': { v: '단계', bold: true, align: 'center', bg: 'red' },
+            '0,2': { v: '메모', bold: true, align: 'center', bg: 'red' },
+            '1,0': { v: '이서연', align: 'center' }, '1,1': { v: '1차', bold: true, align: 'center', bg: 'yellow' }, '1,2': { v: '11월 정기런 지각 2회 누적' }
+          }
+        },
+        {
+          name: '차량계산기',
+          rows: 12,
+          cols: 6,
+          cells: {
+            '0,0': { v: '구분', bold: true, align: 'center', bg: 'neon' },
+            '0,1': { v: '갈때', bold: true, align: 'center', bg: 'neon' },
+            '0,2': { v: '올때', bold: true, align: 'center', bg: 'neon' },
+            '1,0': { v: '차량수', bold: true }, '1,1': { v: '2', align: 'right' }, '1,2': { v: '2', align: 'right' },
+            '2,0': { v: '총인원', bold: true }, '2,1': { v: '7', align: 'right' }, '2,2': { v: '6', align: 'right' },
+            '3,0': { v: '1대당 비용', bold: true }, '3,1': { v: '36400', align: 'right', comma: true }, '3,2': { v: '31400', align: 'right', comma: true },
+            '4,0': { v: '편도 총비용', bold: true, bg: 'yellow' }, '4,1': { v: '=B2*B4', bold: true, align: 'right', comma: true, bg: 'yellow' }, '4,2': { v: '=C2*C4', bold: true, align: 'right', comma: true, bg: 'yellow' }
+          }
+        }
+      ];
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.members)) {
+            parsed.members = parsed.members.map(m => ({
+              ...m,
+              role: ['운영진', '정회원', '휴면', '탈퇴', '강퇴'].includes(m.role) ? m.role : '정회원',
+              dues: ['운영진', '휴면'].includes(m.role) ? '면제' : (m.dues === '미납' ? '미납' : '납부'),
+              nrc: (m.nrc === 'O' || m.nrc === '가입') ? 'O' : 'X',
+              warning: ['없음', '1차', '2차'].includes(m.warning) ? m.warning : '없음',
+              pb10k: m.pb10k || '',
+              pbHalf: m.pbHalf || '',
+              pbFull: m.pbFull || ''
+            }));
+            if (!Array.isArray(parsed.events)) parsed.events = [];
+            if (!Array.isArray(parsed.races)) parsed.races = [];
+            if (!Array.isArray(parsed.sheets) || parsed.sheets.length === 0) {
+              parsed.sheets = createDefaultSheets();
+            }
+            return parsed;
+          }
+        }
+      } catch (err) {
+        console.error('Data load error:', err);
+      }
+      const fresh = JSON.parse(JSON.stringify(INITIAL_DATA));
+      fresh.sheets = createDefaultSheets();
+      return fresh;
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (err) {
+        console.error('Data save error:', err);
+      }
+    }
+
+    function resetAllData() {
+      appData = JSON.parse(JSON.stringify(INITIAL_DATA));
+      appData.sheets = createDefaultSheets();
+      activeSheetIdx = 0;
+      selectedCell = { r: 0, c: 0 };
+      editingCell = null;
+      saveData();
+      refreshAll();
+      showToast('초기 샘플 데이터가 복원되었습니다.');
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-msg');
+      if (!toast || !msgEl) return;
+      msgEl.textContent = message;
+      toast.classList.remove('translate-y-24', 'opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-24', 'opacity-0');
+      }, 2600);
+    }
+
+    function normalizeUrl(url) {
+      if (!url) return '';
+      const trimmed = url.trim();
+      if (!trimmed) return '';
+      return /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
+    }
+
+    function formatDateTime(dtStr) {
+      if (!dtStr) return '-';
+      const parts = dtStr.split('T');
+      return parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
+    }
+
+    function closeModal(modalId) {
+      const el = document.getElementById(modalId);
+      if (el) el.classList.add('hidden');
+    }
+
+    // Firebase Config Helpers
+    function updateFirebaseIndicator() {
+      const dot = document.getElementById('firebase-dot');
+      const label = document.getElementById('firebase-status-label');
+      if (!dot || !label) return;
+      if (appData.firebaseConfig && appData.firebaseConfig.projectId) {
+        dot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        label.textContent = `FB: ${appData.firebaseConfig.projectId}`;
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-trtr-neon';
+        label.textContent = '로컬 저장 활성';
+      }
+    }
+
+    function openFirebaseModal() {
+      const cfg = appData.firebaseConfig || {};
+      document.getElementById('fb-project-id').value = cfg.projectId || '';
+      document.getElementById('fb-config-json').value = cfg.rawJson || '';
+      document.getElementById('firebase-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveFirebaseConfig() {
+      const pid = document.getElementById('fb-project-id').value.trim();
+      const rawJson = document.getElementById('fb-config-json').value.trim();
+      appData.firebaseConfig = { projectId: pid, rawJson };
+      saveData();
+      updateFirebaseIndicator();
+      closeModal('firebase-modal');
+      showToast('Firebase 연동 설정이 저장되었습니다.');
+    }
+
+    function clearFirebaseConfig() {
+      appData.firebaseConfig = null;
+      saveData();
+      updateFirebaseIndicator();
+      closeModal('firebase-modal');
+      showToast('로컬 저장 전용 모드로 전환되었습니다.');
+    }
+
+    // ---------- 2. TAB NAVIGATION ----------
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-zinc-400', 'hover:text-white', 'hover:bg-zinc-800/60');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('text-zinc-400', 'hover:text-white', 'hover:bg-zinc-800/60');
+        }
+      });
+
+      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('text-trtr-neon', 'bg-zinc-900', 'font-bold');
+          btn.classList.remove('text-zinc-400');
+        } else {
+          btn.classList.remove('text-trtr-neon', 'bg-zinc-900', 'font-bold');
+          btn.classList.add('text-zinc-400');
+        }
+      });
+
+      refreshAll();
+    }
+
+    function refreshAll() {
+      updateFirebaseIndicator();
+      renderMembers();
+      renderEvents();
+      renderRaces();
+      calculateFuel();
+      renderStats();
+      renderExcel();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---------- 3. TAB 1: MEMBERS (명부) ----------
+    function getRoleBadgeHtml(role) {
+      const styles = {
+        '운영진': 'bg-trtr-neonDim text-trtr-neon border-trtr-neon/35',
+        '정회원': 'bg-zinc-800 text-zinc-200 border-zinc-700',
+        '휴면': 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        '탈퇴': 'bg-zinc-900 text-zinc-500 border-zinc-800',
+        '강퇴': 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+      };
+      return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-bold border whitespace-nowrap ${styles[role] || styles['정회원']}">${role}</span>`;
+    }
+
+    function sortMembers(key) {
+      if (memberSortKey === key) {
+        memberSortAsc = !memberSortAsc;
+      } else {
+        memberSortKey = key;
+        memberSortAsc = (key === 'name');
+      }
+      renderMembers();
+    }
+
+    function toggleDues(id) {
+      const m = appData.members.find(item => item.id === id);
+      if (!m || ['운영진', '휴면'].includes(m.role)) return;
+      m.dues = m.dues === '납부' ? '미납' : '납부';
+      saveData();
+      renderMembers();
+      showToast(`${m.name}님 회비: [${m.dues}]`);
+    }
+
+    function toggleNrc(id) {
+      const m = appData.members.find(item => item.id === id);
+      if (!m) return;
+      m.nrc = m.nrc === 'O' ? 'X' : 'O';
+      saveData();
+      renderMembers();
+      showToast(`${m.name}님 NRC: [${m.nrc}]`);
+    }
+
+    function dialMemberPhone(e, rawPhone) {
+      e.stopPropagation();
+      const digits = (rawPhone || '').replace(/[^0-9+]/g, '');
+      if (!digits) return;
+      window.location.href = `tel:${digits}`;
+    }
+
+    function buildMemberRow(m, isInactive) {
+      let duesCell = '';
+      if (['운영진', '휴면'].includes(m.role)) {
+        const isDormant = m.role === '휴면';
+        const lockStyle = isDormant
+          ? 'bg-zinc-900 text-amber-300/80 border-amber-500/30'
+          : 'bg-zinc-900 text-trtr-neon/75 border-trtr-neon/25';
+        duesCell = `<button type="button" disabled aria-disabled="true" title="${m.role}은 회비가 면제되어 변경할 수 없습니다" class="px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold border opacity-75 cursor-not-allowed pointer-events-none select-none whitespace-nowrap ${lockStyle}">면제</button>`;
+      } else if (m.dues === '납부') {
+        duesCell = `<button type="button" onclick="toggleDues('${m.id}')" class="px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-trtr-neonDim text-trtr-neon border border-trtr-neon/40 hover:bg-trtr-neon hover:text-black transition cursor-pointer whitespace-nowrap">납부</button>`;
+      } else {
+        duesCell = `<button type="button" onclick="toggleDues('${m.id}')" class="px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500 hover:text-white transition cursor-pointer whitespace-nowrap">미납</button>`;
+      }
+
+      const nrcCell = m.nrc === 'O'
+        ? `<button type="button" onclick="toggleNrc('${m.id}')" class="px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-zinc-800 text-white border border-zinc-700 hover:border-trtr-neon hover:text-trtr-neon transition cursor-pointer whitespace-nowrap">O</button>`
+        : `<button type="button" onclick="toggleNrc('${m.id}')" class="px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold bg-zinc-900 text-zinc-500 border border-zinc-800 hover:border-zinc-600 hover:text-zinc-300 transition cursor-pointer whitespace-nowrap">X</button>`;
+
+      const cleanPhone = m.phone ? m.phone.replace(/[^0-9+]/g, '') : '';
+      const phoneSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+
+      const phoneBlock = m.phone
+        ? `<div class="mt-0.5 flex items-center gap-1.5">
+             <span class="text-[11px] sm:text-xs font-display text-zinc-300 truncate">${m.phone}</span>
+             <a href="tel:${cleanPhone}" target="_top" onclick="dialMemberPhone(event, '${cleanPhone}')" title="${m.name}님에게 바로 전화걸기" class="inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-md bg-trtr-neonDim hover:bg-trtr-neon text-trtr-neon hover:text-black border border-trtr-neon/40 transition shrink-0">
+               ${phoneSvg}
+               <span class="hidden sm:inline text-[10px] font-bold">통화</span>
+             </a>
+           </div>`
+        : `<div class="mt-0.5 text-[10px] text-zinc-600">연락처 없음</div>`;
+
+      const warnHtml = m.warning && m.warning !== '없음'
+        ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${m.warning === '2차' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/35' : 'bg-amber-500/20 text-amber-300 border border-amber-500/35'}">${m.warning}</span>`
+        : '';
+
+      const shortJoin = m.joinDate ? m.joinDate.slice(2) : '-';
+
+      const instaBlock = (m.insta || warnHtml)
+        ? `<div class="mt-0.5 flex items-center gap-1.5 flex-wrap">
+             ${m.insta ? `<span class="text-[10px] sm:text-[11px] text-zinc-500 truncate">${m.insta}</span>` : ''}
+             ${warnHtml}
+           </div>`
+        : '';
+
+      return `
+        <tr class="hover:bg-zinc-900/60 transition ${isInactive ? 'opacity-85' : ''}">
+          <td class="py-2.5 px-2 sm:px-4 align-middle">
+            <div class="flex items-center flex-wrap gap-1">
+              <span class="font-bold ${isInactive ? 'text-zinc-300' : 'text-white'} text-xs sm:text-sm">${m.name}</span>
+              ${getRoleBadgeHtml(m.role)}
+              ${m.mbti && m.mbti !== '미입력' ? `<span class="px-1 py-0.2 rounded bg-zinc-900 border border-zinc-800 font-display font-bold text-[10px] text-trtr-neon">${m.mbti}</span>` : ''}
+            </div>
+            ${phoneBlock}
+            ${instaBlock}
+          </td>
+
+          <td class="py-2.5 px-1 sm:px-3 align-middle font-display text-[11px] sm:text-xs text-zinc-300 whitespace-nowrap">
+            <span class="sm:hidden">${shortJoin}</span>
+            <span class="hidden sm:inline">${m.joinDate || '-'}</span>
+          </td>
+
+          <td class="py-2.5 px-1 sm:px-3 text-center align-middle">${duesCell}</td>
+          <td class="py-2.5 px-1 sm:px-3 text-center align-middle">${nrcCell}</td>
+
+          <td class="py-2.5 px-1.5 sm:px-4 text-right align-middle whitespace-nowrap">
+            <button type="button" onclick="openMemberModal('${m.id}')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-semibold transition">
+              관리
+            </button>
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderMembers() {
+      document.querySelectorAll('.member-sort-ind').forEach(el => {
+        const k = el.dataset.key;
+        if (k === memberSortKey) {
+          el.textContent = memberSortAsc ? '↑' : '↓';
+          el.className = 'member-sort-ind text-trtr-neon font-bold';
+        } else {
+          el.textContent = '↕';
+          el.className = 'member-sort-ind text-zinc-600';
+        }
+      });
+
+      const allActive = appData.members.filter(m => ['운영진', '정회원'].includes(m.role));
+      const paidCount = allActive.filter(m => m.role === '운영진' || m.dues === '납부').length;
+      const unpaidCount = allActive.filter(m => m.role !== '운영진' && m.dues === '미납').length;
+      const nrcCount = allActive.filter(m => m.nrc === 'O').length;
+      const nonNrcCount = allActive.filter(m => m.nrc !== 'O').length;
+
+      document.getElementById('member-summary-cards').innerHTML = `
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
+          <div class="text-[11px] sm:text-xs text-zinc-400">활동 멤버</div>
+          <div class="mt-1 text-lg sm:text-2xl font-display font-black text-white">${allActive.length}<span class="text-xs font-normal text-zinc-400 ml-1">명</span></div>
+        </div>
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
+          <div class="text-[11px] sm:text-xs text-zinc-400">회비 현황</div>
+          <div class="mt-1.5 flex items-baseline gap-2 sm:gap-3 flex-wrap">
+            <div>
+              <span class="text-[11px] text-zinc-400 mr-1">납부</span>
+              <span class="text-base sm:text-xl font-display font-black text-trtr-neon">${paidCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
+            </div>
+            <span class="text-zinc-700 text-xs">/</span>
+            <div>
+              <span class="text-[11px] text-zinc-400 mr-1">미납</span>
+              <span class="text-base sm:text-xl font-display font-black text-rose-400">${unpaidCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
+            </div>
+          </div>
+        </div>
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
+          <div class="text-[11px] sm:text-xs text-zinc-400">NRC 현황</div>
+          <div class="mt-1.5 flex items-baseline gap-2 sm:gap-3 flex-wrap">
+            <div>
+              <span class="text-[11px] text-zinc-400 mr-1">가입</span>
+              <span class="text-base sm:text-xl font-display font-black text-sky-400">${nrcCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
+            </div>
+            <span class="text-zinc-700 text-xs">/</span>
+            <div>
+              <span class="text-[11px] text-zinc-400 mr-1">비가입</span>
+              <span class="text-base sm:text-xl font-display font-black text-zinc-300">${nonNrcCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const query = (document.getElementById('member-search')?.value || '').trim().toLowerCase();
+      const roleFilter = document.getElementById('member-role-filter')?.value || 'ALL';
+
+      const filtered = appData.members.filter(m => {
+        const matchQuery = !query ||
+          m.name.toLowerCase().includes(query) ||
+          (m.insta && m.insta.toLowerCase().includes(query)) ||
+          (m.phone && m.phone.includes(query));
+        const matchRole = roleFilter === 'ALL' || m.role === roleFilter;
+        return matchQuery && matchRole;
+      });
+
+      filtered.sort((a, b) => {
+        let cmp = 0;
+        if (memberSortKey === 'name') {
+          cmp = a.name.localeCompare(b.name, 'ko');
+        } else if (memberSortKey === 'joinDate') {
+          cmp = (a.joinDate || '').localeCompare(b.joinDate || '');
+        } else if (memberSortKey === 'dues') {
+          const rank = item => ['운영진', '휴면'].includes(item.role) ? 2 : (item.dues === '납부' ? 1 : 0);
+          cmp = rank(a) - rank(b);
+        } else if (memberSortKey === 'nrc') {
+          cmp = (a.nrc === 'O' ? 1 : 0) - (b.nrc === 'O' ? 1 : 0);
+        }
+        return memberSortAsc ? cmp : -cmp;
+      });
+
+      const activeList = filtered.filter(m => ['운영진', '정회원'].includes(m.role));
+      const dormantList = filtered.filter(m => m.role === '휴면');
+      const inactiveList = filtered.filter(m => ['탈퇴', '강퇴'].includes(m.role));
+
+      document.getElementById('active-members-badge').textContent = `${activeList.length}명`;
+      document.getElementById('dormant-members-badge').textContent = `${dormantList.length}명`;
+      document.getElementById('inactive-members-badge').textContent = `${inactiveList.length}명`;
+
+      document.getElementById('active-members-tbody').innerHTML = activeList.length
+        ? activeList.map(m => buildMemberRow(m, false)).join('')
+        : `<tr><td colspan="5" class="py-8 text-center text-zinc-500 text-xs sm:text-sm">조건에 맞는 활동 멤버가 없습니다.</td></tr>`;
+
+      document.getElementById('dormant-members-tbody').innerHTML = dormantList.length
+        ? dormantList.map(m => buildMemberRow(m, false)).join('')
+        : `<tr><td colspan="5" class="py-6 text-center text-zinc-500 text-xs sm:text-sm">휴면 멤버가 없습니다.</td></tr>`;
+
+      document.getElementById('inactive-members-tbody').innerHTML = inactiveList.length
+        ? inactiveList.map(m => buildMemberRow(m, true)).join('')
+        : `<tr><td colspan="5" class="py-6 text-center text-zinc-500 text-xs sm:text-sm">탈퇴·강퇴 멤버가 없습니다.</td></tr>`;
+    }
+
+    function handleRoleDuesLock(fallbackDues = '납부') {
+      const role = document.getElementById('m-role').value;
+      const duesSel = document.getElementById('m-dues');
+      if (['운영진', '휴면'].includes(role)) {
+        duesSel.value = '면제';
+        duesSel.disabled = true;
+      } else {
+        duesSel.disabled = false;
+        if (duesSel.value === '면제') {
+          duesSel.value = fallbackDues === '미납' ? '미납' : '납부';
+        }
+      }
+    }
+
+    function openMemberModal(id = null) {
+      const modal = document.getElementById('member-modal');
+      modal.classList.remove('hidden');
+      const delBtn = document.getElementById('m-delete-btn');
+
+      if (id) {
+        const m = appData.members.find(x => x.id === id);
+        if (!m) return;
+        document.getElementById('member-modal-title').textContent = '크루원 정보 수정';
+        document.getElementById('m-id').value = m.id;
+        document.getElementById('m-name').value = m.name;
+        document.getElementById('m-phone').value = m.phone || '';
+        document.getElementById('m-insta').value = m.insta || '';
+        document.getElementById('m-mbti').value = m.mbti || '미입력';
+        document.getElementById('m-role').value = m.role;
+        document.getElementById('m-joinDate').value = m.joinDate || '';
+        document.getElementById('m-dues').value = ['운영진', '휴면'].includes(m.role) ? '면제' : m.dues;
+        handleRoleDuesLock(m.dues);
+        document.getElementById('m-nrc').value = m.nrc === 'O' ? 'O' : 'X';
+        document.getElementById('m-warning').value = m.warning || '없음';
+        document.getElementById('m-pb10k').value = m.pb10k || '';
+        document.getElementById('m-pbHalf').value = m.pbHalf || '';
+        document.getElementById('m-pbFull').value = m.pbFull || '';
+        document.getElementById('m-warningNote').value = m.warningNote || '';
+        delBtn.classList.remove('hidden');
+      } else {
+        document.getElementById('member-modal-title').textContent = '신규 크루원 등록';
+        document.getElementById('m-id').value = '';
+        document.getElementById('m-name').value = '';
+        document.getElementById('m-phone').value = '';
+        document.getElementById('m-insta').value = '';
+        document.getElementById('m-mbti').value = '미입력';
+        document.getElementById('m-role').value = '정회원';
+        document.getElementById('m-joinDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('m-dues').value = '납부';
+        handleRoleDuesLock('납부');
+        document.getElementById('m-nrc').value = 'O';
+        document.getElementById('m-warning').value = '없음';
+        document.getElementById('m-pb10k').value = '';
+        document.getElementById('m-pbHalf').value = '';
+        document.getElementById('m-pbFull').value = '';
+        document.getElementById('m-warningNote').value = '';
+        delBtn.classList.add('hidden');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveMember(e) {
+      e.preventDefault();
+      const id = document.getElementById('m-id').value;
+      const role = document.getElementById('m-role').value;
+      let insta = document.getElementById('m-insta').value.trim();
+      if (insta && !insta.startsWith('@')) insta = '@' + insta;
+
+      const memberObj = {
+        id: id || 'm_' + Date.now(),
+        name: document.getElementById('m-name').value.trim(),
+        phone: document.getElementById('m-phone').value.trim(),
+        insta,
+        mbti: document.getElementById('m-mbti').value,
+        role,
+        joinDate: document.getElementById('m-joinDate').value,
+        dues: ['운영진', '휴면'].includes(role) ? '면제' : document.getElementById('m-dues').value,
+        nrc: document.getElementById('m-nrc').value,
+        warning: document.getElementById('m-warning').value,
+        pb10k: document.getElementById('m-pb10k').value.trim(),
+        pbHalf: document.getElementById('m-pbHalf').value.trim(),
+        pbFull: document.getElementById('m-pbFull').value.trim(),
+        warningNote: document.getElementById('m-warningNote').value.trim(),
+      };
+
+      if (id) {
+        const idx = appData.members.findIndex(x => x.id === id);
+        if (idx > -1) appData.members[idx] = memberObj;
+        showToast(`${memberObj.name}님 정보가 수정되었습니다.`);
+      } else {
+        appData.members.unshift(memberObj);
+        showToast(`${memberObj.name}님이 명부에 등록되었습니다.`);
+      }
+
+      saveData();
+      closeModal('member-modal');
+      refreshAll();
+    }
+
+    function deleteMemberFromModal() {
+      const id = document.getElementById('m-id').value;
+      if (!id) return;
+      const m = appData.members.find(x => x.id === id);
+      appData.members = appData.members.filter(x => x.id !== id);
+      saveData();
+      closeModal('member-modal');
+      refreshAll();
+      if (m) showToast(`${m.name}님이 명부에서 삭제되었습니다.`);
+    }
+
+    // ---------- 4. TAB 2: EVENTS (정기런 & 벙) ----------
+    function setEventFilter(filter) {
+      eventFilter = filter;
+      ['ALL', '정기런', '벙'].forEach(f => {
+        const btn = document.getElementById(`ev-filter-${f}`);
+        if (!btn) return;
+        if (f === filter) {
+          btn.classList.add('tab-active');
+          btn.classList.remove('bg-trtr-surface', 'border', 'border-trtr-border', 'text-zinc-400');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('bg-trtr-surface', 'border', 'border-trtr-border', 'text-zinc-400');
+        }
+      });
+      renderEvents();
+    }
+
+    function renderEvents() {
+      const list = appData.events
+        .filter(ev => eventFilter === 'ALL' || ev.type === eventFilter)
+        .sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
+
+      const grid = document.getElementById('events-grid');
+      if (!grid) return;
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-12 text-center bg-trtr-surface border border-trtr-border rounded-2xl text-zinc-500 text-sm">등록된 일정이 없습니다.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(ev => {
+        const host = appData.members.find(m => m.id === ev.hostId);
+        const hostName = host ? host.name : '알 수 없음';
+        const isRegular = ev.type === '정기런';
+
+        const typeBadge = isRegular
+          ? `<span class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-trtr-neon text-black">정기런</span>`
+          : `<span class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-400/20 text-amber-300 border border-amber-400/30">벙</span>`;
+
+        const participantNames = (ev.participants || [])
+          .map(pid => appData.members.find(m => m.id === pid)?.name)
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b, 'ko'));
+
+        return `
+          <div class="bg-trtr-surface border border-trtr-border hover:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 transition">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${typeBadge}
+                  ${ev.isAdminHost ? `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-800 text-trtr-neon border border-trtr-neon/25">운영진</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="openEventModal('${ev.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" onclick="deleteEvent('${ev.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-950 text-zinc-400 hover:text-rose-400" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+
+              <div>
+                <h3 class="text-base sm:text-lg font-bold text-white">${ev.title}</h3>
+                <div class="mt-2 space-y-1 text-xs text-zinc-400">
+                  <div class="flex items-center gap-2"><i data-lucide="user" class="w-3.5 h-3.5 text-zinc-500"></i> 주최자: <span class="text-zinc-200 font-semibold">${hostName}</span></div>
+                  <div class="flex items-center gap-2"><i data-lucide="clock" class="w-3.5 h-3.5 text-zinc-500"></i> 일시: <span class="text-zinc-200">${formatDateTime(ev.datetime)}</span></div>
+                  <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-zinc-500"></i> 장소: <span class="text-zinc-200">${ev.location}</span></div>
+                </div>
+              </div>
+
+              ${ev.memo ? `<div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300">${ev.memo}</div>` : ''}
+            </div>
+
+            <div class="pt-3 border-t border-trtr-border">
+              <div class="text-xs text-zinc-400 mb-2">참가자 (<span class="text-trtr-neon font-bold">${participantNames.length}</span>명)</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${participantNames.map(name => `<span class="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-200">${name}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openEventModal(id = null) {
+      const modal = document.getElementById('event-modal');
+      modal.classList.remove('hidden');
+
+      const sortedMembers = [...appData.members].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+      const hostSel = document.getElementById('ev-hostId');
+      hostSel.innerHTML = sortedMembers.map(m => `<option value="${m.id}">${m.name} (${m.role})</option>`).join('');
+
+      let selectedIds = [];
+      if (id) {
+        const ev = appData.events.find(x => x.id === id);
+        if (!ev) return;
+        document.getElementById('event-modal-title').textContent = '일정 수정';
+        document.getElementById('ev-id').value = ev.id;
+        document.getElementById('ev-type').value = ev.type;
+        document.getElementById('ev-title').value = ev.title;
+        document.getElementById('ev-hostId').value = ev.hostId;
+        document.getElementById('ev-isAdminHost').checked = !!ev.isAdminHost;
+        document.getElementById('ev-datetime').value = ev.datetime;
+        document.getElementById('ev-location').value = ev.location;
+        document.getElementById('ev-memo').value = ev.memo || '';
+        selectedIds = [...(ev.participants || [])];
+      } else {
+        document.getElementById('event-modal-title').textContent = '새 일정 등록';
+        document.getElementById('ev-id').value = '';
+        document.getElementById('ev-type').value = '정기런';
+        document.getElementById('ev-title').value = '';
+        document.getElementById('ev-datetime').value = new Date().toISOString().slice(0, 16);
+        document.getElementById('ev-location').value = '';
+        document.getElementById('ev-memo').value = '';
+        autoSyncEventAdminCheck();
+      }
+
+      document.getElementById('ev-participants-box').innerHTML = sortedMembers.map(m => `
+        <label class="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer p-1.5 rounded-lg hover:bg-zinc-800">
+          <input type="checkbox" value="${m.id}" onchange="updateEventPartCount()" ${selectedIds.includes(m.id) ? 'checked' : ''} class="ev-part-cb rounded bg-zinc-950 border-zinc-700 text-trtr-neon focus:ring-0" />
+          <span class="truncate">${m.name}</span>
+        </label>
+      `).join('');
+
+      updateEventPartCount();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function autoSyncEventAdminCheck() {
+      const hostId = document.getElementById('ev-hostId').value;
+      const host = appData.members.find(m => m.id === hostId);
+      document.getElementById('ev-isAdminHost').checked = host?.role === '운영진';
+    }
+
+    function updateEventPartCount() {
+      document.getElementById('ev-part-count').textContent = document.querySelectorAll('.ev-part-cb:checked').length;
+    }
+
+    function toggleAllEventParticipants() {
+      const cbs = document.querySelectorAll('.ev-part-cb');
+      const allChecked = Array.from(cbs).every(cb => cb.checked);
+      cbs.forEach(cb => cb.checked = !allChecked);
+      updateEventPartCount();
+    }
+
+    function saveEvent(e) {
+      e.preventDefault();
+      const id = document.getElementById('ev-id').value;
+      const participants = Array.from(document.querySelectorAll('.ev-part-cb:checked')).map(cb => cb.value);
+
+      const evObj = {
+        id: id || 'ev_' + Date.now(),
+        type: document.getElementById('ev-type').value,
+        title: document.getElementById('ev-title').value.trim(),
+        hostId: document.getElementById('ev-hostId').value,
+        isAdminHost: document.getElementById('ev-isAdminHost').checked,
+        datetime: document.getElementById('ev-datetime').value,
+        location: document.getElementById('ev-location').value.trim(),
+        participants,
+        memo: document.getElementById('ev-memo').value.trim(),
+      };
+
+      if (id) {
+        const idx = appData.events.findIndex(x => x.id === id);
+        if (idx > -1) appData.events[idx] = evObj;
+        showToast('일정이 수정되었습니다.');
+      } else {
+        appData.events.unshift(evObj);
+        showToast(`${evObj.type} 일정이 등록되었습니다.`);
+      }
+
+      saveData();
+      closeModal('event-modal');
+      refreshAll();
+    }
+
+    function deleteEvent(id) {
+      appData.events = appData.events.filter(x => x.id !== id);
+      saveData();
+      refreshAll();
+      showToast('일정이 삭제되었습니다.');
+    }
+
+    // ---------- 5. TAB 3: RACES & CHEERING (대회 & 응원) ----------
+    function renderRaces() {
+      const list = [...appData.races].sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
+      const grid = document.getElementById('races-grid');
+      if (!grid) return;
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-12 text-center bg-trtr-surface border border-trtr-border rounded-2xl text-zinc-500 text-sm">등록된 대회가 없습니다.</div>`;
+        return;
+      }
+
+      const courseOrder = ['Full', 'Half', '10K', '기타', '응원'];
+      const courseStyles = {
+        'Full': {
+          badge: 'bg-rose-500/20 text-rose-300 border-rose-500/35',
+          chip: 'bg-rose-950/30 border-rose-500/25 text-zinc-100'
+        },
+        'Half': {
+          badge: 'bg-sky-500/20 text-sky-300 border-sky-500/35',
+          chip: 'bg-sky-950/30 border-sky-500/25 text-zinc-100'
+        },
+        '10K': {
+          badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
+          chip: 'bg-emerald-950/30 border-emerald-500/25 text-zinc-100'
+        },
+        '기타': {
+          badge: 'bg-zinc-800 text-zinc-300 border-zinc-700',
+          chip: 'bg-zinc-900 border-zinc-800 text-zinc-200'
+        },
+        '응원': {
+          badge: 'bg-pink-500/20 text-pink-300 border-pink-500/35',
+          chip: 'bg-pink-950/30 border-pink-500/25 text-zinc-100'
+        }
+      };
+
+      grid.innerHTML = list.map(rc => {
+        const grouped = { Full: [], Half: [], '10K': [], 기타: [], 응원: [] };
+        let validTotal = 0;
+
+        (rc.participants || []).forEach(p => {
+          let name = '';
+          let isExternal = false;
+          if (p.memberId) {
+            const m = appData.members.find(x => x.id === p.memberId);
+            if (!m) return;
+            name = m.name;
+          } else if (p.customName) {
+            name = p.customName;
+            isExternal = true;
+          } else {
+            return;
+          }
+
+          validTotal++;
+          const key = grouped[p.course] !== undefined ? p.course : '기타';
+          grouped[key].push({ name, isExternal });
+        });
+
+        Object.keys(grouped).forEach(k => {
+          grouped[k].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        });
+
+        const groupedHtml = courseOrder
+          .filter(c => grouped[c].length > 0)
+          .map(c => {
+            const st = courseStyles[c];
+            const items = grouped[c];
+            return `
+              <div class="flex items-start gap-2.5 bg-zinc-950/70 border border-zinc-800/80 rounded-xl p-2.5">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold border shrink-0 mt-0.5 ${st.badge}">
+                  ${c} (${items.length})
+                </span>
+                <div class="flex flex-wrap gap-1.5">
+                  ${items.map(item => `
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-medium ${st.chip}">
+                      <span>${item.name}${item.isExternal ? '(외부)' : ''}</span>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+        const homeUrl = normalizeUrl(rc.homepageUrl);
+        const mapUrl = normalizeUrl(rc.naverMapUrl);
+
+        const homeBtn = homeUrl
+          ? `<a href="${homeUrl}" target="_blank" rel="noopener noreferrer" title="대회 홈페이지 열기" class="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-trtr-neonDim hover:bg-trtr-neon text-trtr-neon hover:text-black border border-trtr-neon/35 text-[11px] font-bold transition shrink-0">
+               <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+               <span>홈페이지</span>
+             </a>`
+          : '';
+
+        const mapBtn = mapUrl
+          ? `<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" title="네이버지도 열기" class="inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-400 text-emerald-300 hover:text-black border border-emerald-500/35 text-[10px] font-extrabold transition shrink-0">
+               <i data-lucide="map-pin" class="w-3 h-3"></i>
+               <span>지도</span>
+             </a>`
+          : '';
+
+        return `
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-1.5 min-w-0">
+                  <div class="flex items-center flex-wrap gap-2">
+                    <h3 class="text-base sm:text-lg font-extrabold text-white">${rc.name}</h3>
+                    ${homeBtn}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-400">
+                    <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-trtr-neon"></i> ${formatDateTime(rc.datetime)}</span>
+                    <span class="flex items-center gap-1.5 flex-wrap">
+                      <span class="flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-trtr-neon"></i> ${rc.location}</span>
+                      ${mapBtn}
+                    </span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="openRaceModal('${rc.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" onclick="deleteRace('${rc.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-950 text-zinc-400 hover:text-rose-400" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-500/15 text-rose-300">Full ${grouped.Full.length}명</span>
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300">Half ${grouped.Half.length}명</span>
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-300">10K ${grouped['10K'].length}명</span>
+                ${grouped['기타'].length > 0 ? `<span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">기타 ${grouped['기타'].length}명</span>` : ''}
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-pink-500/15 text-pink-300">응원 ${grouped.응원.length}명</span>
+              </div>
+
+              ${rc.memo ? `<div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300">${rc.memo}</div>` : ''}
+            </div>
+
+            <div class="pt-3 border-t border-trtr-border space-y-2">
+              <div class="text-xs text-zinc-400">출전 및 응원 명단 (총 <span class="text-trtr-neon font-bold">${validTotal}</span>명)</div>
+              ${groupedHtml || `<div class="text-xs text-zinc-600 py-2">등록된 인원이 없습니다.</div>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderManualRaceList() {
+      const container = document.getElementById('rc-manual-list');
+      if (!container) return;
+      if (manualRacePeople.length === 0) {
+        container.innerHTML = `<span class="text-[11px] text-zinc-600">추가된 외부 인원이 없습니다.</span>`;
+        return;
+      }
+      container.innerHTML = manualRacePeople.map((item, idx) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-zinc-200">
+          <span class="font-semibold">${item.customName}</span>
+          <span class="text-[10px] font-bold text-trtr-neon">${item.course}</span>
+          <button type="button" onclick="removeManualRacePerson(${idx})" class="text-zinc-500 hover:text-rose-400 font-bold ml-0.5" title="삭제">&times;</button>
+        </span>
+      `).join('');
+    }
+
+    function addManualRacePerson() {
+      const nameInput = document.getElementById('rc-manual-name');
+      const courseSelect = document.getElementById('rc-manual-course');
+      const name = (nameInput?.value || '').trim();
+      if (!name) {
+        showToast('수기 추가할 이름을 입력해 주세요.');
+        nameInput?.focus();
+        return;
+      }
+      manualRacePeople.push({
+        customName: name,
+        course: courseSelect.value
+      });
+      nameInput.value = '';
+      renderManualRaceList();
+      nameInput.focus();
+    }
+
+    function removeManualRacePerson(idx) {
+      manualRacePeople.splice(idx, 1);
+      renderManualRaceList();
+    }
+
+    function toggleRaceMemberRow(memberId) {
+      const cb = document.getElementById(`rc-cb-${memberId}`);
+      const sel = document.getElementById(`rc-sel-${memberId}`);
+      if (!cb || !sel) return;
+      sel.disabled = !cb.checked;
+    }
+
+    function openRaceModal(id = null) {
+      const modal = document.getElementById('race-modal');
+      modal.classList.remove('hidden');
+
+      const assignMap = {};
+      manualRacePeople = [];
+
+      if (id) {
+        const rc = appData.races.find(x => x.id === id);
+        if (!rc) return;
+        document.getElementById('race-modal-title').textContent = '대회 정보 수정';
+        document.getElementById('rc-id').value = rc.id;
+        document.getElementById('rc-name').value = rc.name;
+        document.getElementById('rc-homepageUrl').value = rc.homepageUrl || '';
+        document.getElementById('rc-datetime').value = rc.datetime;
+        document.getElementById('rc-location').value = rc.location;
+        document.getElementById('rc-naverMapUrl').value = rc.naverMapUrl || '';
+        document.getElementById('rc-memo').value = rc.memo || '';
+
+        (rc.participants || []).forEach(p => {
+          if (p.memberId) {
+            assignMap[p.memberId] = p.course;
+          } else if (p.customName) {
+            manualRacePeople.push({ customName: p.customName, course: p.course });
+          }
+        });
+      } else {
+        document.getElementById('race-modal-title').textContent = '새 대회 등록';
+        document.getElementById('rc-id').value = '';
+        document.getElementById('rc-name').value = '';
+        document.getElementById('rc-homepageUrl').value = '';
+        document.getElementById('rc-datetime').value = new Date().toISOString().slice(0, 16);
+        document.getElementById('rc-location').value = '';
+        document.getElementById('rc-naverMapUrl').value = '';
+        document.getElementById('rc-memo').value = '';
+      }
+
+      document.getElementById('rc-manual-name').value = '';
+      renderManualRaceList();
+
+      const sortedMembers = [...appData.members].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+      document.getElementById('rc-members-box').innerHTML = sortedMembers.map(m => {
+        const isChecked = Boolean(assignMap[m.id]);
+        const currentCourse = assignMap[m.id] || 'Full';
+        return `
+          <div class="flex items-center justify-between bg-zinc-950/80 px-2.5 py-2 rounded-lg border border-zinc-800/80">
+            <label class="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+              <input type="checkbox" id="rc-cb-${m.id}" data-member-id="${m.id}" onchange="toggleRaceMemberRow('${m.id}')" ${isChecked ? 'checked' : ''} class="rc-member-cb rounded bg-zinc-900 border-zinc-700 text-trtr-neon focus:ring-0" />
+              <span class="text-xs sm:text-sm font-semibold text-white truncate">${m.name}</span>
+              <span class="text-[10px] text-zinc-500 shrink-0">${m.role}</span>
+            </label>
+            <select id="rc-sel-${m.id}" ${isChecked ? '' : 'disabled'} class="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white disabled:opacity-40 focus:outline-none focus:border-trtr-neon">
+              <option value="Full" ${currentCourse === 'Full' ? 'selected' : ''}>Full</option>
+              <option value="Half" ${currentCourse === 'Half' ? 'selected' : ''}>Half</option>
+              <option value="10K" ${currentCourse === '10K' ? 'selected' : ''}>10K</option>
+              <option value="기타" ${currentCourse === '기타' ? 'selected' : ''}>기타</option>
+              <option value="응원" ${currentCourse === '응원' ? 'selected' : ''}>응원</option>
+            </select>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveRace(e) {
+      e.preventDefault();
+      const id = document.getElementById('rc-id').value;
+      const participants = [];
+
+      document.querySelectorAll('.rc-member-cb:checked').forEach(cb => {
+        const memberId = cb.dataset.memberId;
+        const sel = document.getElementById(`rc-sel-${memberId}`);
+        if (sel) {
+          participants.push({ memberId, course: sel.value });
+        }
+      });
+
+      manualRacePeople.forEach(item => {
+        participants.push({ customName: item.customName, course: item.course });
+      });
+
+      const raceObj = {
+        id: id || 'rc_' + Date.now(),
+        name: document.getElementById('rc-name').value.trim(),
+        homepageUrl: normalizeUrl(document.getElementById('rc-homepageUrl').value),
+        datetime: document.getElementById('rc-datetime').value,
+        location: document.getElementById('rc-location').value.trim(),
+        naverMapUrl: normalizeUrl(document.getElementById('rc-naverMapUrl').value),
+        participants,
+        memo: document.getElementById('rc-memo').value.trim(),
+      };
+
+      if (id) {
+        const idx = appData.races.findIndex(x => x.id === id);
+        if (idx > -1) appData.races[idx] = raceObj;
+        showToast('대회 정보가 수정되었습니다.');
+      } else {
+        appData.races.unshift(raceObj);
+        showToast('새 대회가 등록되었습니다.');
+      }
+
+      saveData();
+      closeModal('race-modal');
+      refreshAll();
+    }
+
+    function deleteRace(id) {
+      appData.races = appData.races.filter(x => x.id !== id);
+      saveData();
+      refreshAll();
+      showToast('대회가 삭제되었습니다.');
+    }
+
+    // ---------- 6. TAB 4: FUEL CALCULATOR (유류비 - 갈때/올때 분리) ----------
+    function getFuelNum(id) {
+      const el = document.getElementById(id);
+      if (!el || el.value === '') return 0;
+      const n = Number(el.value);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function computeDirectionFuel(cars, people, gas, toll, parking, etc) {
+      const perCar = gas + toll + parking + etc;
+      const totalCost = perCar * cars;
+
+      if (cars <= 0 || people <= 0) {
+        return {
+          cars, people, totalCost,
+          isDate: false,
+          rateLabel: '-',
+          driverLabel: '0원',
+          passengerLabel: '0원'
+        };
+      }
+
+      const ratio = people / cars;
+      if (ratio <= 2) {
+        return {
+          cars, people, totalCost,
+          isDate: true,
+          rateLabel: '데이트👀',
+          driverLabel: '데이트👀',
+          passengerLabel: '데이트👀'
+        };
+      }
+
+      const rate = ratio <= 3 ? 0.2 : 0;
+      const rateLabel = rate === 0.2 ? '20%' : '0% (면제)';
+      const driverPer = Math.round((totalCost * rate) / cars);
+      const passengers = people - cars;
+      const passengerPer = passengers > 0 ? Math.round((totalCost * (1 - rate)) / passengers) : 0;
+
+      return {
+        cars, people, totalCost,
+        isDate: false,
+        rateLabel,
+        driverLabel: `${driverPer.toLocaleString()}원`,
+        passengerLabel: `${passengerPer.toLocaleString()}원`
+      };
+    }
+
+    function calculateFuel() {
+      const go = computeDirectionFuel(
+        getFuelNum('fuel-go-cars'),
+        getFuelNum('fuel-go-people'),
+        getFuelNum('fuel-go-gas'),
+        getFuelNum('fuel-go-toll'),
+        getFuelNum('fuel-go-parking'),
+        getFuelNum('fuel-go-etc')
+      );
+
+      const back = computeDirectionFuel(
+        getFuelNum('fuel-back-cars'),
+        getFuelNum('fuel-back-people'),
+        getFuelNum('fuel-back-gas'),
+        getFuelNum('fuel-back-toll'),
+        getFuelNum('fuel-back-parking'),
+        getFuelNum('fuel-back-etc')
+      );
+
+      const roundTotal = go.totalCost + back.totalCost;
+
+      const goRateEl = document.getElementById('res-go-rate');
+      const backRateEl = document.getElementById('res-back-rate');
+      goRateEl.textContent = go.rateLabel;
+      backRateEl.textContent = back.rateLabel;
+      goRateEl.className = `py-3 px-3 sm:px-4 text-right font-display font-extrabold bg-emerald-950/35 border-l border-r border-emerald-500/20 ${go.isDate ? 'text-pink-400' : 'text-zinc-200'}`;
+      backRateEl.className = `py-3 px-3 sm:px-4 text-right font-display font-extrabold bg-sky-950/35 border-l border-sky-500/20 ${back.isDate ? 'text-pink-400' : 'text-zinc-200'}`;
+
+      document.getElementById('res-go-total').textContent = `${go.totalCost.toLocaleString()}원`;
+      document.getElementById('res-back-total').textContent = `${back.totalCost.toLocaleString()}원`;
+
+      const goDrvEl = document.getElementById('res-go-driver');
+      const backDrvEl = document.getElementById('res-back-driver');
+      goDrvEl.textContent = go.driverLabel;
+      backDrvEl.textContent = back.driverLabel;
+      goDrvEl.className = `py-3.5 px-3 sm:px-4 text-right font-display font-black text-base bg-emerald-950/45 border-l border-r border-emerald-500/25 ${go.isDate ? 'text-pink-400' : 'text-amber-300'}`;
+      backDrvEl.className = `py-3.5 px-3 sm:px-4 text-right font-display font-black text-base bg-sky-950/45 border-l border-sky-500/25 ${back.isDate ? 'text-pink-400' : 'text-amber-300'}`;
+
+      const goPasEl = document.getElementById('res-go-passenger');
+      const backPasEl = document.getElementById('res-back-passenger');
+      goPasEl.textContent = go.passengerLabel;
+      backPasEl.textContent = back.passengerLabel;
+      goPasEl.className = `py-4 px-3 sm:px-4 text-right font-display font-black text-base sm:text-xl bg-emerald-950/60 border-l border-r border-emerald-500/35 ${go.isDate ? 'text-pink-400' : 'text-trtr-neon'}`;
+      backPasEl.className = `py-4 px-3 sm:px-4 text-right font-display font-black text-base sm:text-xl bg-sky-950/60 border-l border-sky-500/35 ${back.isDate ? 'text-pink-400' : 'text-sky-300'}`;
+
+      document.getElementById('card-go-rate').textContent = `부담률 ${go.rateLabel}`;
+      document.getElementById('card-go-driver').textContent = go.driverLabel;
+      document.getElementById('card-go-driver').className = `font-display font-bold ${go.isDate ? 'text-pink-400' : 'text-amber-300'}`;
+      document.getElementById('card-go-passenger').textContent = go.passengerLabel;
+      document.getElementById('card-go-passenger').className = `font-display font-black text-base sm:text-lg ${go.isDate ? 'text-pink-400' : 'text-trtr-neon'}`;
+
+      document.getElementById('card-back-rate').textContent = `부담률 ${back.rateLabel}`;
+      document.getElementById('card-back-driver').textContent = back.driverLabel;
+      document.getElementById('card-back-driver').className = `font-display font-bold ${back.isDate ? 'text-pink-400' : 'text-amber-300'}`;
+      document.getElementById('card-back-passenger').textContent = back.passengerLabel;
+      document.getElementById('card-back-passenger').className = `font-display font-black text-base sm:text-lg ${back.isDate ? 'text-pink-400' : 'text-sky-300'}`;
+
+      const badge12k = document.getElementById('fuel-12k-badge');
+      const alertNote = document.getElementById('fuel-alert-note');
+      if (go.cars > 0 && roundTotal > 0) {
+        const perCarRound = roundTotal / go.cars;
+        if (perCarRound <= 12000) {
+          badge12k.textContent = `12,000원 기준: 미만 (대당 ${Math.round(perCarRound).toLocaleString()}원)`;
+          badge12k.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+          alertNote.innerHTML = `<span class="text-amber-300 font-semibold">⚠ 대당 합계 ${Math.round(perCarRound).toLocaleString()}원 (12,000원 이하 미만)</span>`;
+        } else {
+          badge12k.textContent = `12,000원 기준: 이상 (청구대상)`;
+          badge12k.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-trtr-neonDim text-trtr-neon border border-trtr-neon/35';
+          alertNote.innerHTML = `<span class="text-trtr-neon font-semibold">✓ 대당 합계 ${Math.round(perCarRound).toLocaleString()}원 (12,000원 초과 청구대상)</span>`;
+        }
+      } else {
+        badge12k.textContent = '12,000원 기준: 대기';
+        badge12k.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 border border-zinc-700';
+        alertNote.textContent = '* 한 대당 왕복 비용이 12,000원 초과 시 청구 대상입니다.';
+      }
+
+      return { go, back };
+    }
+
+    function resetFuelCalculator() {
+      [
+        'fuel-go-cars', 'fuel-back-cars',
+        'fuel-go-people', 'fuel-back-people',
+        'fuel-go-gas', 'fuel-back-gas',
+        'fuel-go-toll', 'fuel-back-toll',
+        'fuel-go-parking', 'fuel-back-parking',
+        'fuel-go-etc', 'fuel-back-etc'
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      calculateFuel();
+      showToast('유류비 계산기가 초기화되었습니다.');
+    }
+
+    function loadFuelSample() {
+      document.getElementById('fuel-go-cars').value = 2;
+      document.getElementById('fuel-back-cars').value = 2;
+      document.getElementById('fuel-go-people').value = 7;
+      document.getElementById('fuel-back-people').value = 6;
+      document.getElementById('fuel-go-gas').value = 25000;
+      document.getElementById('fuel-back-gas').value = 25000;
+      document.getElementById('fuel-go-toll').value = 6400;
+      document.getElementById('fuel-back-toll').value = 6400;
+      document.getElementById('fuel-go-parking').value = 5000;
+      document.getElementById('fuel-back-parking').value = 0;
+      document.getElementById('fuel-go-etc').value = 0;
+      document.getElementById('fuel-back-etc').value = 0;
+      calculateFuel();
+      showToast('유류비 예시 데이터가 입력되었습니다.');
+    }
+
+    function copyFuelResult() {
+      const { go, back } = calculateFuel();
+      if (go.isDate || back.isDate) {
+        showToast('데이트👀 판명 항목이 있어 개별 정산 안내가 필요합니다.');
+        return;
+      }
+
+      const text = [
+        `[TRTR RUNNING CREW 유류비 정산 안내]`,
+        ``,
+        `▶ 갈때 정산 (차량 ${go.cars}대 / 총 ${go.people}명 / 부담률 ${go.rateLabel})`,
+        `• 편도 총비용: ${go.totalCost.toLocaleString()}원`,
+        `• 운전자 인당: ${go.driverLabel}`,
+        `• 탑승자 인당: ${go.passengerLabel}`,
+        ``,
+        `▶ 올때 정산 (차량 ${back.cars}대 / 총 ${back.people}명 / 부담률 ${back.rateLabel})`,
+        `• 편도 총비용: ${back.totalCost.toLocaleString()}원`,
+        `• 운전자 인당: ${back.driverLabel}`,
+        `• 탑승자 인당: ${back.passengerLabel}`
+      ].join('\n');
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+
+      showToast('갈때·올때 분리된 정산 내역이 복사되었습니다!');
+    }
+
+    // ---------- 7. TAB 5: STATS (통계) ----------
+    function setStatsPeriod(period) {
+      statsPeriod = period;
+      ['all', 'year', 'month'].forEach(p => {
+        const btn = document.getElementById(`stats-period-${p}`);
+        if (!btn) return;
+        if (p === period) {
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-zinc-400', 'hover:text-white');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('text-zinc-400', 'hover:text-white');
+        }
+      });
+      document.getElementById('stats-year-select').classList.toggle('hidden', period !== 'year');
+      document.getElementById('stats-month-select').classList.toggle('hidden', period !== 'month');
+      renderStats();
+    }
+
+    function matchStatsPeriod(dtStr) {
+      if (!dtStr || statsPeriod === 'all') return true;
+      if (statsPeriod === 'year') {
+        const y = document.getElementById('stats-year-select').value;
+        return dtStr.startsWith(y);
+      }
+      if (statsPeriod === 'month') {
+        const ym = document.getElementById('stats-month-select').value;
+        return dtStr.startsWith(ym);
+      }
+      return true;
+    }
+
+    function sortRanking(key) {
+      if (rankingSortKey === key) {
+        rankingSortAsc = !rankingSortAsc;
+      } else {
+        rankingSortKey = key;
+        rankingSortAsc = false;
+      }
+      renderStats();
+    }
+
+    function renderStats() {
+      const filteredEvents = appData.events.filter(ev => matchStatsPeriod(ev.datetime));
+      const filteredRaces = appData.races.filter(rc => matchStatsPeriod(rc.datetime));
+
+      const activeMembers = appData.members.filter(m => ['운영진', '정회원'].includes(m.role));
+      const dormantCount = appData.members.filter(m => m.role === '휴면').length;
+      const inactiveCount = appData.members.filter(m => ['탈퇴', '강퇴'].includes(m.role)).length;
+      const staffCount = activeMembers.filter(m => m.role === '운영진').length;
+      const regularMemberCount = activeMembers.filter(m => m.role === '정회원').length;
+      const regularEventsCount = filteredEvents.filter(ev => ev.type === '정기런').length;
+      const bungEventsCount = filteredEvents.filter(ev => ev.type === '벙').length;
+
+      document.getElementById('stats-kpi-grid').innerHTML = `
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
+          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+            <span>전체 회원수</span>
+            <i data-lucide="users" class="w-4 h-4 text-trtr-neon"></i>
+          </div>
+          <div class="text-2xl sm:text-3xl font-display font-black text-white">${activeMembers.length}<span class="text-xs font-normal text-zinc-400 ml-1">명</span></div>
+          <div class="text-[11px] text-zinc-500 mt-1">운영진 ${staffCount} · 정회원 ${regularMemberCount} (휴면 ${dormantCount} · 비활동 ${inactiveCount})</div>
+        </div>
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
+          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+            <span>정기런 횟수</span>
+            <i data-lucide="calendar-check" class="w-4 h-4 text-trtr-neon"></i>
+          </div>
+          <div class="text-2xl sm:text-3xl font-display font-black text-trtr-neon">${regularEventsCount}<span class="text-xs font-normal text-zinc-400 ml-1">회</span></div>
+          <div class="text-[11px] text-zinc-500 mt-1">선택 기간 기준</div>
+        </div>
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
+          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+            <span>벙 횟수</span>
+            <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i>
+          </div>
+          <div class="text-2xl sm:text-3xl font-display font-black text-white">${bungEventsCount}<span class="text-xs font-normal text-zinc-400 ml-1">회</span></div>
+          <div class="text-[11px] text-zinc-500 mt-1">자율 벙 모임</div>
+        </div>
+        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
+          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+            <span>대회 횟수</span>
+            <i data-lucide="trophy" class="w-4 h-4 text-sky-400"></i>
+          </div>
+          <div class="text-2xl sm:text-3xl font-display font-black text-white">${filteredRaces.length}<span class="text-xs font-normal text-zinc-400 ml-1">회</span></div>
+          <div class="text-[11px] text-zinc-500 mt-1">출전 및 응원 포함</div>
+        </div>
+      `;
+
+      const includeInactive = document.getElementById('stats-include-inactive')?.checked || false;
+      const targetMembers = includeInactive ? appData.members : activeMembers;
+
+      const rows = targetMembers.map(member => {
+        let regular = 0;
+        let bungJoin = 0;
+        let bungHost = 0;
+        let raceRun = 0;
+        let raceCheer = 0;
+
+        filteredEvents.forEach(ev => {
+          if (ev.type === '정기런' && (ev.participants || []).includes(member.id)) regular++;
+          if (ev.type === '벙') {
+            if ((ev.participants || []).includes(member.id)) bungJoin++;
+            if (ev.hostId === member.id) bungHost++;
+          }
+        });
+
+        filteredRaces.forEach(rc => {
+          const entry = (rc.participants || []).find(p => p.memberId === member.id);
+          if (entry) {
+            if (entry.course === '응원') raceCheer++;
+            else raceRun++;
+          }
+        });
+
+        const total = regular + bungJoin + bungHost + raceRun + raceCheer;
+        return { member, regular, bungJoin, bungHost, raceRun, raceCheer, total };
+      });
+
+      rows.sort((a, b) => {
+        const diff = a[rankingSortKey] - b[rankingSortKey];
+        if (diff !== 0) return rankingSortAsc ? diff : -diff;
+        return a.member.name.localeCompare(b.member.name, 'ko');
+      });
+
+      const tbody = document.getElementById('ranking-tbody');
+      if (!tbody) return;
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-zinc-500 text-xs sm:text-sm">표시할 회원 통계가 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map((row, idx) => {
+        const rankHtml = idx === 0
+          ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-trtr-neon text-black font-display font-black text-[10px] sm:text-xs">1</span>`
+          : idx === 1
+          ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-zinc-200 text-black font-display font-bold text-[10px] sm:text-xs">2</span>`
+          : idx === 2
+          ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-600/80 text-white font-display font-bold text-[10px] sm:text-xs">3</span>`
+          : `<span class="text-zinc-500 font-display font-semibold">${idx + 1}</span>`;
+
+        return `
+          <tr class="hover:bg-zinc-900/60 transition whitespace-nowrap">
+            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center">${rankHtml}</td>
+            <td class="py-2.5 sm:py-3 px-1 sm:px-4 truncate">
+              <div class="flex items-center gap-1 sm:gap-2">
+                <span class="font-bold text-white truncate">${row.member.name}</span>
+                <span class="hidden sm:inline-block">${getRoleBadgeHtml(row.member.role)}</span>
+              </div>
+            </td>
+            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-zinc-200">${row.regular}</td>
+            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-zinc-200">${row.bungJoin}</td>
+            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-amber-300">${row.bungHost}</td>
+            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-sky-300">${row.raceRun}</td>
+            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-pink-300">${row.raceCheer}</td>
+            <td class="py-2.5 sm:py-3 px-1 sm:px-4 text-center font-display font-black text-trtr-neon">${row.total}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ---------- 8. TAB 6: EXCEL SPREADSHEET ENGINE ----------
+    function colIndexToLetter(idx) {
+      let s = '';
+      let n = idx + 1;
+      while (n > 0) {
+        const rem = (n - 1) % 26;
+        s = String.fromCharCode(65 + rem) + s;
+        n = Math.floor((n - 1) / 26);
+      }
+      return s;
+    }
+
+    function letterToColIndex(letters) {
+      let n = 0;
+      const up = letters.toUpperCase();
+      for (let i = 0; i < up.length; i++) {
+        n = n * 26 + (up.charCodeAt(i) - 64);
+      }
+      return n - 1;
+    }
+
+    function parseCellRef(refStr) {
+      const m = /^([A-Za-z]+)([0-9]+)$/.exec(refStr.trim());
+      if (!m) return null;
+      return { r: parseInt(m[2], 10) - 1, c: letterToColIndex(m[1]) };
+    }
+
+    function getCurrentSheet() {
+      if (!Array.isArray(appData.sheets) || appData.sheets.length === 0) {
+        appData.sheets = createDefaultSheets();
+      }
+      if (activeSheetIdx < 0 || activeSheetIdx >= appData.sheets.length) {
+        activeSheetIdx = 0;
+      }
+      return appData.sheets[activeSheetIdx];
+    }
+
+    function evaluateCellValue(sheet, r, c, visited = new Set()) {
+      const key = `${r},${c}`;
+      if (visited.has(key)) return '#CYCLE!';
+      const cell = sheet.cells[key];
+      if (!cell || cell.v === undefined || cell.v === null || cell.v === '') return '';
+
+      const raw = String(cell.v).trim();
+      if (!raw.startsWith('=')) {
+        const num = Number(raw.replace(/,/g, ''));
+        return (!isNaN(num) && raw !== '') ? num : raw;
+      }
+
+      const nextVisited = new Set(visited);
+      nextVisited.add(key);
+
+      try {
+        let expr = raw.slice(1).trim();
+
+        const getRangeValues = (rangeStr) => {
+          const parts = rangeStr.split(':');
+          if (parts.length !== 2) return [];
+          const start = parseCellRef(parts[0]);
+          const end = parseCellRef(parts[1]);
+          if (!start || !end) return [];
+          const r1 = Math.min(start.r, end.r);
+          const r2 = Math.max(start.r, end.r);
+          const c1 = Math.min(start.c, end.c);
+          const c2 = Math.max(start.c, end.c);
+          const vals = [];
+          for (let rr = r1; rr <= r2; rr++) {
+            for (let cc = c1; cc <= c2; cc++) {
+              const val = evaluateCellValue(sheet, rr, cc, nextVisited);
+              if (val !== '' && val !== null && val !== undefined) vals.push(val);
+            }
+          }
+          return vals;
+        };
+
+        expr = expr.replace(/\b(SUM|AVERAGE|COUNT|COUNTA|MIN|MAX)\s*\(([^()]+)\)/gi, (_, fn, arg) => {
+          const fnUp = fn.toUpperCase();
+          let items = [];
+          arg.split(',').forEach(part => {
+            const trimmed = part.trim();
+            if (trimmed.includes(':')) {
+              items = items.concat(getRangeValues(trimmed));
+            } else {
+              const ref = parseCellRef(trimmed);
+              if (ref) {
+                const v = evaluateCellValue(sheet, ref.r, ref.c, nextVisited);
+                if (v !== '') items.push(v);
+              } else if (trimmed !== '') {
+                const n = Number(trimmed);
+                items.push(isNaN(n) ? trimmed.replace(/^["']|["']$/g, '') : n);
+              }
+            }
+          });
+          const nums = items.map(x => Number(x)).filter(x => !isNaN(x));
+          if (fnUp === 'SUM') return nums.reduce((a, b) => a + b, 0);
+          if (fnUp === 'AVERAGE') return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+          if (fnUp === 'COUNT') return nums.length;
+          if (fnUp === 'COUNTA') return items.filter(x => String(x).trim() !== '').length;
+          if (fnUp === 'MIN') return nums.length ? Math.min(...nums) : 0;
+          if (fnUp === 'MAX') return nums.length ? Math.max(...nums) : 0;
+          return 0;
+        });
+
+        expr = expr.replace(/\bIF\s*\(([^,()]+),([^,()]+),([^()]+)\)/gi, (_, cond, tVal, fVal) => {
+          const resolvedCond = cond.replace(/\b([A-Za-z]+[0-9]+)\b/g, (m) => {
+            const ref = parseCellRef(m);
+            if (!ref) return m;
+            const v = evaluateCellValue(sheet, ref.r, ref.c, nextVisited);
+            return typeof v === 'number' ? v : JSON.stringify(String(v));
+          });
+          const jsCond = resolvedCond.replace(/([^<>!])=([^=])/g, '$1===$2');
+          const ok = Boolean(Function('"use strict";return (' + jsCond + ')')());
+          return ok ? tVal.trim() : fVal.trim();
+        });
+
+        expr = expr.replace(/\b([A-Za-z]+[0-9]+)\b/g, (m) => {
+          const ref = parseCellRef(m);
+          if (!ref) return m;
+          const v = evaluateCellValue(sheet, ref.r, ref.c, nextVisited);
+          if (v === '') return 0;
+          return typeof v === 'number' ? v : JSON.stringify(String(v));
+        });
+
+        const result = Function('"use strict";return (' + expr + ')')();
+        if (typeof result === 'number') {
+          if (!isFinite(result)) return '#DIV/0!';
+          return Math.round(result * 100) / 100;
+        }
+        return result;
+      } catch (err) {
+        return '#ERROR';
+      }
+    }
+
+    function formatDisplayCell(sheet, r, c) {
+      const cell = sheet.cells[`${r},${c}`];
+      const val = evaluateCellValue(sheet, r, c);
+      if (val === '' || val === null || val === undefined) return '';
+      if (typeof val === 'number') {
+        if (cell && cell.comma) {
+          return Math.round(val).toLocaleString();
+        }
+        return Number.isInteger(val) ? String(val) : val.toFixed(1);
+      }
+      return String(val);
+    }
+
+    function selectExcelCell(r, c, startEdit = false) {
+      if (editingCell && (editingCell.r !== r || editingCell.c !== c)) {
+        commitInlineCellEdit();
+      }
+      selectedCell = { r, c };
+      if (startEdit) {
+        editingCell = { r, c };
+      }
+      renderExcel();
+      if (startEdit) {
+        setTimeout(() => {
+          const inp = document.getElementById('excel-inline-editor');
+          if (inp) {
+            inp.focus();
+            inp.setSelectionRange(inp.value.length, inp.value.length);
+          }
+        }, 10);
+      }
+    }
+
+    function commitInlineCellEdit() {
+      if (!editingCell) return;
+      const inp = document.getElementById('excel-inline-editor');
+      if (inp) {
+        setCellRawValue(editingCell.r, editingCell.c, inp.value, false);
+      }
+      editingCell = null;
+    }
+
+    function setCellRawValue(r, c, rawVal, rerender = true) {
+      const sheet = getCurrentSheet();
+      const key = `${r},${c}`;
+      if (!sheet.cells[key]) sheet.cells[key] = {};
+      sheet.cells[key].v = rawVal;
+      saveData();
+      if (rerender) renderExcel();
+    }
+
+    function handleFormulaBarInput(val) {
+      setCellRawValue(selectedCell.r, selectedCell.c, val, false);
+      const disp = document.getElementById(`cell-disp-${selectedCell.r}-${selectedCell.c}`);
+      if (disp) {
+        disp.textContent = formatDisplayCell(getCurrentSheet(), selectedCell.r, selectedCell.c);
+      }
+    }
+
+    function handleFormulaBarKeydown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const sheet = getCurrentSheet();
+        const nextR = Math.min(sheet.rows - 1, selectedCell.r + 1);
+        selectExcelCell(nextR, selectedCell.c, false);
+      }
+    }
+
+    function toggleCellStyle(prop) {
+      const sheet = getCurrentSheet();
+      const key = `${selectedCell.r},${selectedCell.c}`;
+      if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
+      sheet.cells[key][prop] = !sheet.cells[key][prop];
+      saveData();
+      renderExcel();
+    }
+
+    function setCellAlign(align) {
+      const sheet = getCurrentSheet();
+      const key = `${selectedCell.r},${selectedCell.c}`;
+      if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
+      sheet.cells[key].align = align;
+      saveData();
+      renderExcel();
+    }
+
+    function setCellBg(bg) {
+      const sheet = getCurrentSheet();
+      const key = `${selectedCell.r},${selectedCell.c}`;
+      if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
+      sheet.cells[key].bg = bg;
+      saveData();
+      renderExcel();
+    }
+
+    function addSheetRow() {
+      const sheet = getCurrentSheet();
+      sheet.rows += 1;
+      saveData();
+      renderExcel();
+      showToast('행이 1줄 추가되었습니다.');
+    }
+
+    function deleteSheetRow() {
+      const sheet = getCurrentSheet();
+      if (sheet.rows <= 2) return;
+      const targetR = selectedCell.r;
+      const newCells = {};
+      Object.entries(sheet.cells).forEach(([k, val]) => {
+        const [r, c] = k.split(',').map(Number);
+        if (r < targetR) newCells[`${r},${c}`] = val;
+        else if (r > targetR) newCells[`${r - 1},${c}`] = val;
+      });
+      sheet.cells = newCells;
+      sheet.rows -= 1;
+      selectedCell.r = Math.max(0, Math.min(sheet.rows - 1, targetR));
+      saveData();
+      renderExcel();
+      showToast(`${targetR + 1}행이 삭제되었습니다.`);
+    }
+
+    function addSheetCol() {
+      const sheet = getCurrentSheet();
+      sheet.cols += 1;
+      saveData();
+      renderExcel();
+      showToast('열이 1칸 추가되었습니다.');
+    }
+
+    function deleteSheetCol() {
+      const sheet = getCurrentSheet();
+      if (sheet.cols <= 2) return;
+      const targetC = selectedCell.c;
+      const newCells = {};
+      Object.entries(sheet.cells).forEach(([k, val]) => {
+        const [r, c] = k.split(',').map(Number);
+        if (c < targetC) newCells[`${r},${c}`] = val;
+        else if (c > targetC) newCells[`${r},${c - 1}`] = val;
+      });
+      sheet.cells = newCells;
+      sheet.cols -= 1;
+      selectedCell.c = Math.max(0, Math.min(sheet.cols - 1, targetC));
+      saveData();
+      renderExcel();
+      showToast(`${colIndexToLetter(targetC)}열이 삭제되었습니다.`);
+    }
+
+    function switchExcelSheet(idx) {
+      commitInlineCellEdit();
+      activeSheetIdx = idx;
+      selectedCell = { r: 0, c: 0 };
+      renderExcel();
+    }
+
+    function addNewExcelSheet() {
+      const num = appData.sheets.length + 1;
+      appData.sheets.push({
+        name: `시트${num}`,
+        rows: 14,
+        cols: 8,
+        cells: {}
+      });
+      activeSheetIdx = appData.sheets.length - 1;
+      selectedCell = { r: 0, c: 0 };
+      saveData();
+      renderExcel();
+      showToast(`새 시트(시트${num})가 추가되었습니다.`);
+    }
+
+    function renameCurrentExcelSheet() {
+      const sheet = getCurrentSheet();
+      const inputEl = document.getElementById('excel-formula-input');
+      const typed = inputEl && inputEl.value.trim() && !inputEl.value.startsWith('=')
+        ? inputEl.value.trim()
+        : '';
+      const nextName = typed || `${sheet.name}_수정`;
+      sheet.name = nextName;
+      saveData();
+      renderExcel();
+      showToast(`시트 이름이 '${nextName}'(으)로 변경되었습니다.`);
+    }
+
+    function deleteCurrentExcelSheet() {
+      if (appData.sheets.length <= 1) {
+        showToast('최소 1개의 시트는 유지되어야 합니다.');
+        return;
+      }
+      const removed = appData.sheets[activeSheetIdx].name;
+      appData.sheets.splice(activeSheetIdx, 1);
+      activeSheetIdx = Math.max(0, activeSheetIdx - 1);
+      selectedCell = { r: 0, c: 0 };
+      saveData();
+      renderExcel();
+      showToast(`'${removed}' 시트가 삭제되었습니다.`);
+    }
+
+    function syncAppMembersToSheet() {
+      const sheet = getCurrentSheet();
+      const sorted = [...appData.members].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+      const headers = ['이름', '역할', '전화번호', 'MBTI', '인스타', '가입일', '회비', 'NRC', '경고'];
+      sheet.rows = Math.max(14, sorted.length + 4);
+      sheet.cols = headers.length;
+      sheet.cells = {};
+
+      headers.forEach((h, c) => {
+        sheet.cells[`0,${c}`] = { v: h, bold: true, align: 'center', bg: 'neon' };
+      });
+      sorted.forEach((m, i) => {
+        const r = i + 1;
+        sheet.cells[`${r},0`] = { v: m.name, bold: true, align: 'center' };
+        sheet.cells[`${r},1`] = { v: m.role, align: 'center' };
+        sheet.cells[`${r},2`] = { v: m.phone || '', align: 'center' };
+        sheet.cells[`${r},3`] = { v: m.mbti || '', align: 'center' };
+        sheet.cells[`${r},4`] = { v: m.insta || '' };
+        sheet.cells[`${r},5`] = { v: m.joinDate || '', align: 'center' };
+        sheet.cells[`${r},6`] = { v: m.dues || '', align: 'center', bg: m.dues === '미납' ? 'red' : '' };
+        sheet.cells[`${r},7`] = { v: m.nrc || '', align: 'center' };
+        sheet.cells[`${r},8`] = { v: m.warning || '없음', align: 'center', bg: m.warning !== '없음' ? 'yellow' : '' };
+      });
+
+      saveData();
+      renderExcel();
+      showToast(`명부 ${sorted.length}명 데이터가 현재 시트로 동기화되었습니다.`);
+    }
+
+    function syncAppRacesToSheet() {
+      const sheet = getCurrentSheet();
+      const headers = ['대회명', '일시', '장소', 'Full', 'Half', '10K', '기타', '응원', '총인원'];
+      sheet.rows = Math.max(12, appData.races.length + 3);
+      sheet.cols = headers.length;
+      sheet.cells = {};
+
+      headers.forEach((h, c) => {
+        sheet.cells[`0,${c}`] = { v: h, bold: true, align: 'center', bg: 'neon' };
+      });
+
+      appData.races.forEach((rc, i) => {
+        const r = i + 1;
+        const cnt = { Full: 0, Half: 0, '10K': 0, 기타: 0, 응원: 0 };
+        (rc.participants || []).forEach(p => {
+          if (cnt[p.course] !== undefined) cnt[p.course]++;
+          else cnt['기타']++;
+        });
+        sheet.cells[`${r},0`] = { v: rc.name, bold: true };
+        sheet.cells[`${r},1`] = { v: formatDateTime(rc.datetime), align: 'center' };
+        sheet.cells[`${r},2`] = { v: rc.location };
+        sheet.cells[`${r},3`] = { v: String(cnt.Full), align: 'right' };
+        sheet.cells[`${r},4`] = { v: String(cnt.Half), align: 'right' };
+        sheet.cells[`${r},5`] = { v: String(cnt['10K']), align: 'right' };
+        sheet.cells[`${r},6`] = { v: String(cnt['기타']), align: 'right' };
+        sheet.cells[`${r},7`] = { v: String(cnt.응원), align: 'right' };
+        sheet.cells[`${r},8`] = { v: `=SUM(D${r + 1}:H${r + 1})`, bold: true, align: 'right', bg: 'yellow' };
+      });
+
+      saveData();
+      renderExcel();
+      showToast('대회 및 응원 현황이 현재 시트로 동기화되었습니다.');
+    }
+
+    function syncAppFuelToSheet() {
+      const sheet = getCurrentSheet();
+      sheet.rows = 11;
+      sheet.cols = 4;
+      sheet.cells = {
+        '0,0': { v: '항목', bold: true, align: 'center', bg: 'neon' },
+        '0,1': { v: '갈때', bold: true, align: 'center', bg: 'neon' },
+        '0,2': { v: '올때', bold: true, align: 'center', bg: 'neon' },
+        '1,0': { v: '차량 수 (대)', bold: true },
+        '1,1': { v: String(getFuelNum('fuel-go-cars') || 2), align: 'right' },
+        '1,2': { v: String(getFuelNum('fuel-back-cars') || 2), align: 'right' },
+        '2,0': { v: '총 인원 (명)', bold: true },
+        '2,1': { v: String(getFuelNum('fuel-go-people') || 7), align: 'right' },
+        '2,2': { v: String(getFuelNum('fuel-back-people') || 6), align: 'right' },
+        '3,0': { v: '1대당 유류비', bold: true },
+        '3,1': { v: String(getFuelNum('fuel-go-gas') || 25000), align: 'right', comma: true },
+        '3,2': { v: String(getFuelNum('fuel-back-gas') || 25000), align: 'right', comma: true },
+        '4,0': { v: '1대당 통행료', bold: true },
+        '4,1': { v: String(getFuelNum('fuel-go-toll') || 6400), align: 'right', comma: true },
+        '4,2': { v: String(getFuelNum('fuel-back-toll') || 6400), align: 'right', comma: true },
+        '5,0': { v: '1대당 주차비', bold: true },
+        '5,1': { v: String(getFuelNum('fuel-go-parking') || 5000), align: 'right', comma: true },
+        '5,2': { v: String(getFuelNum('fuel-back-parking') || 0), align: 'right', comma: true },
+        '6,0': { v: '1대당 기타', bold: true },
+        '6,1': { v: String(getFuelNum('fuel-go-etc') || 0), align: 'right', comma: true },
+        '6,2': { v: String(getFuelNum('fuel-back-etc') || 0), align: 'right', comma: true },
+        '7,0': { v: '편도 총비용', bold: true, bg: 'yellow' },
+        '7,1': { v: '=SUM(B4:B7)*B2', bold: true, align: 'right', comma: true, bg: 'yellow' },
+        '7,2': { v: '=SUM(C4:C7)*C2', bold: true, align: 'right', comma: true, bg: 'yellow' }
+      };
+
+      saveData();
+      renderExcel();
+      showToast('유류비 계산기 내역이 현재 시트로 동기화되었습니다.');
+    }
+
+    function importExcelFile(event) {
+      const file = event.target.files?.[0];
+      if (!file || !window.XLSX) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const importedSheets = workbook.SheetNames.map(sheetName => {
+            const ws = workbook.Sheets[sheetName];
+            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            const rows = Math.max(14, aoa.length + 3);
+            const maxCols = aoa.reduce((m, row) => Math.max(m, row.length), 8);
+            const cells = {};
+            aoa.forEach((row, r) => {
+              row.forEach((val, c) => {
+                if (val !== '' && val !== null && val !== undefined) {
+                  cells[`${r},${c}`] = {
+                    v: String(val),
+                    bold: r === 0,
+                    align: r === 0 ? 'center' : (typeof val === 'number' ? 'right' : 'left'),
+                    bg: r === 0 ? 'neon' : ''
+                  };
+                }
+              });
+            });
+            return { name: sheetName, rows, cols: maxCols, cells };
+          });
+
+          if (importedSheets.length > 0) {
+            appData.sheets = importedSheets;
+            activeSheetIdx = 0;
+            selectedCell = { r: 0, c: 0 };
+            saveData();
+            renderExcel();
+            showToast(`'${file.name}' 파일(${importedSheets.length}개 시트)을 불러왔습니다.`);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('엑셀 파일을 읽는 중 오류가 발생했습니다.');
+        }
+        event.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportExcelFile() {
+      if (!window.XLSX) {
+        showToast('엑셀 내보내기 라이브러리를 불러오는 중입니다.');
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      appData.sheets.forEach(sheet => {
+        const aoa = [];
+        for (let r = 0; r < sheet.rows; r++) {
+          const row = [];
+          for (let c = 0; c < sheet.cols; c++) {
+            const val = evaluateCellValue(sheet, r, c);
+            row.push(val === '' ? '' : val);
+          }
+          aoa.push(row);
+        }
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        XLSX.utils.book_append_sheet(wb, ws, sheet.name.slice(0, 31));
+      });
+      const dateTag = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `TRTR_크루통합시트_${dateTag}.xlsx`);
+      showToast('TRTR 통합 엑셀(.xlsx) 파일이 다운로드되었습니다.');
+    }
+
+    function renderExcel() {
+      const sheet = getCurrentSheet();
+      const table = document.getElementById('excel-grid-table');
+      const tabsEl = document.getElementById('excel-sheet-tabs');
+      if (!table || !tabsEl) return;
+
+      const cellRef = `${colIndexToLetter(selectedCell.c)}${selectedCell.r + 1}`;
+      document.getElementById('excel-active-cell-ref').textContent = cellRef;
+      const curCellObj = sheet.cells[`${selectedCell.r},${selectedCell.c}`];
+      document.getElementById('excel-formula-input').value = curCellObj?.v || '';
+
+      let theadHtml = `<thead><tr class="bg-zinc-900 border-b border-zinc-800 sticky top-0 z-20">
+        <th class="w-10 min-w-[40px] py-2 px-1 text-center font-display font-bold text-zinc-500 bg-zinc-950 border-r border-zinc-800 sticky left-0 z-30">#</th>`;
+      for (let c = 0; c < sheet.cols; c++) {
+        const isColSel = c === selectedCell.c;
+        theadHtml += `<th class="min-w-[105px] py-2 px-2 text-center font-display font-bold border-r border-zinc-800 ${isColSel ? 'bg-trtr-neonDim text-trtr-neon' : 'text-zinc-400'}">${colIndexToLetter(c)}</th>`;
+      }
+      theadHtml += `</tr></thead>`;
+
+      let tbodyHtml = `<tbody class="divide-y divide-zinc-800/80">`;
+      for (let r = 0; r < sheet.rows; r++) {
+        const isRowSel = r === selectedCell.r;
+        tbodyHtml += `<tr>
+          <td class="py-1.5 px-1 text-center font-display font-bold border-r border-zinc-800 sticky left-0 z-10 ${isRowSel ? 'bg-trtr-neonDim text-trtr-neon' : 'bg-zinc-900 text-zinc-500'}">${r + 1}</td>`;
+
+        for (let c = 0; c < sheet.cols; c++) {
+          const key = `${r},${c}`;
+          const cell = sheet.cells[key] || {};
+          const isSelected = r === selectedCell.r && c === selectedCell.c;
+          const isEditing = editingCell && editingCell.r === r && editingCell.c === c;
+
+          const bgMap = {
+            neon: 'bg-trtr-neonDim',
+            yellow: 'bg-amber-400/15',
+            red: 'bg-rose-500/20'
+          };
+          const bgClass = bgMap[cell.bg] || 'bg-zinc-950';
+          const alignClass = cell.align === 'center' ? 'text-center' : (cell.align === 'right' ? 'text-right' : 'text-left');
+          const boldClass = cell.bold ? 'font-extrabold text-white' : 'text-zinc-200';
+          const ringClass = isSelected ? 'ring-2 ring-inset ring-trtr-neon z-10' : '';
+
+          if (isEditing) {
+            tbodyHtml += `
+              <td class="p-0 border-r border-zinc-800 bg-zinc-900 ${ringClass}">
+                <input
+                  type="text"
+                  id="excel-inline-editor"
+                  value="${String(cell.v || '').replace(/"/g, '&quot;')}"
+                  oninput="setCellRawValue(${r}, ${c}, this.value, false)"
+                  onblur="commitInlineCellEdit(); renderExcel();"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();commitInlineCellEdit();selectExcelCell(Math.min(${sheet.rows - 1},${r + 1}),${c},false);}else if(event.key==='Escape'){editingCell=null;renderExcel();}"
+                  class="w-full h-full px-2 py-1.5 bg-zinc-900 text-white font-mono text-xs focus:outline-none"
+                />
+              </td>
+            `;
+          } else {
+            const displayVal = formatDisplayCell(sheet, r, c);
+            const isFormula = String(cell.v || '').startsWith('=');
+            tbodyHtml += `
+              <td
+                onclick="selectExcelCell(${r}, ${c}, false)"
+                ondblclick="selectExcelCell(${r}, ${c}, true)"
+                class="px-2 py-1.5 border-r border-zinc-800 cursor-cell truncate max-w-[180px] ${bgClass} ${alignClass} ${boldClass} ${ringClass}"
+              >
+                <span id="cell-disp-${r}-${c}" class="${isFormula ? 'text-trtr-neon' : ''}">${displayVal}</span>
+              </td>
+            `;
+          }
+        }
+        tbodyHtml += `</tr>`;
+      }
+      tbodyHtml += `</tbody>`;
+      table.innerHTML = theadHtml + tbodyHtml;
+
+      tabsEl.innerHTML = appData.sheets.map((s, idx) => {
+        const active = idx === activeSheetIdx;
+        return `
+          <button
+            type="button"
+            onclick="switchExcelSheet(${idx})"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${active ? 'bg-trtr-neon text-black' : 'bg-zinc-950 text-zinc-400 hover:text-white border border-zinc-800'}"
+          >
+            ${s.name}
+          </button>
+        `;
+      }).join('');
+    }
+
+    // ---------- 9. BOOTSTRAP ON LOAD ----------
+    window.onload = function () {
+      switchTab('members');
+      if (window.lucide) lucide.createIcons();
+    };
+  </script>
+</body>
+</html>
