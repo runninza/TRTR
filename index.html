@@ -1,20 +1,20 @@
 <!DOCTYPE html>
 <html lang="ko" class="dark">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="TRTR">
-<meta name="theme-color" content="#09090B">
-<link rel="manifest" href="./manifest.json">
-<link rel="apple-touch-icon" href="./icon-512.png">
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
-</script>
-  <head>
+<head>
   <meta charset="UTF-8" />
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TRTR">
+  <meta name="theme-color" content="#09090B">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-512.png">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TRTR</title>
   <!-- Tailwind CSS -->
@@ -89,6 +89,9 @@
       -moz-appearance: textfield;
     }
   </style>
+  <!-- Firebase Realtime Database Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 </head>
 <body class="min-h-screen flex flex-col lg:flex-row bg-trtr-bg text-zinc-100 selection:bg-trtr-neon selection:text-black">
 
@@ -1293,6 +1296,19 @@
     };
 
     const STORAGE_KEY = 'TRTR_CREW_STABLE_V3';
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCjnxXPWg8kYucShRSsQ_kWVIyIvfg0p4w",
+      authDomain: "trtr-f7c03.firebaseapp.com",
+      databaseURL: "https://trtr-f7c03-default-rtdb.firebaseio.com",
+      projectId: "trtr-f7c03",
+      storageBucket: "trtr-f7c03.firebasestorage.app",
+      messagingSenderId: "309515239423",
+      appId: "1:309515239423:web:dc4e0ed5c403a7a6c3f1ca",
+      measurementId: "G-RCPFXLZJLK"
+    };
+    let trtrDbRef = null;
+    let isRemoteSyncing = false;
+    let firebaseConnected = false;
     let appData = loadData();
     let activeTab = 'members';
     let memberSortKey = 'name';
@@ -1400,28 +1416,47 @@
       ];
     }
 
+    function sanitizeAppData(parsed) {
+      if (!parsed || typeof parsed !== 'object') return null;
+      const members = Array.isArray(parsed.members) ? parsed.members.map(m => ({
+        ...m,
+        role: ['운영진', '정회원', '휴면', '탈퇴', '강퇴'].includes(m.role) ? m.role : '정회원',
+        dues: ['운영진', '휴면'].includes(m.role) ? '면제' : (m.dues === '미납' ? '미납' : '납부'),
+        nrc: (m.nrc === 'O' || m.nrc === '가입') ? 'O' : 'X',
+        warning: ['없음', '1차', '2차'].includes(m.warning) ? m.warning : '없음',
+        pb10k: m.pb10k || '',
+        pbHalf: m.pbHalf || '',
+        pbFull: m.pbFull || ''
+      })) : [];
+      const events = Array.isArray(parsed.events) ? parsed.events.map(ev => ({
+        ...ev,
+        participants: Array.isArray(ev.participants) ? ev.participants : []
+      })) : [];
+      const races = Array.isArray(parsed.races) ? parsed.races.map(rc => ({
+        ...rc,
+        participants: Array.isArray(rc.participants) ? rc.participants : []
+      })) : [];
+      const sheets = (Array.isArray(parsed.sheets) && parsed.sheets.length > 0)
+        ? parsed.sheets.map(s => ({ ...s, cells: s.cells || {} }))
+        : createDefaultSheets();
+      return {
+        members,
+        events,
+        races,
+        sheets,
+        firebaseConfig: parsed.firebaseConfig || { projectId: DEFAULT_FIREBASE_CONFIG.projectId },
+        updatedAt: parsed.updatedAt || Date.now()
+      };
+    }
+
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.members)) {
-            parsed.members = parsed.members.map(m => ({
-              ...m,
-              role: ['운영진', '정회원', '휴면', '탈퇴', '강퇴'].includes(m.role) ? m.role : '정회원',
-              dues: ['운영진', '휴면'].includes(m.role) ? '면제' : (m.dues === '미납' ? '미납' : '납부'),
-              nrc: (m.nrc === 'O' || m.nrc === '가입') ? 'O' : 'X',
-              warning: ['없음', '1차', '2차'].includes(m.warning) ? m.warning : '없음',
-              pb10k: m.pb10k || '',
-              pbHalf: m.pbHalf || '',
-              pbFull: m.pbFull || ''
-            }));
-            if (!Array.isArray(parsed.events)) parsed.events = [];
-            if (!Array.isArray(parsed.races)) parsed.races = [];
-            if (!Array.isArray(parsed.sheets) || parsed.sheets.length === 0) {
-              parsed.sheets = createDefaultSheets();
-            }
-            return parsed;
+          const clean = sanitizeAppData(parsed);
+          if (clean && Array.isArray(parsed.members)) {
+            return clean;
           }
         }
       } catch (err) {
@@ -1429,20 +1464,100 @@
       }
       const fresh = JSON.parse(JSON.stringify(INITIAL_DATA));
       fresh.sheets = createDefaultSheets();
+      fresh.firebaseConfig = { projectId: DEFAULT_FIREBASE_CONFIG.projectId };
       return fresh;
     }
 
     function saveData() {
       try {
+        appData.updatedAt = Date.now();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
       } catch (err) {
         console.error('Data save error:', err);
+      }
+      if (trtrDbRef && !isRemoteSyncing) {
+        const payload = JSON.parse(JSON.stringify(appData));
+        trtrDbRef.set(payload).catch(err => {
+          console.error('Firebase sync write error:', err);
+          showToast('클라우드 저장 오류: Firebase 규칙(Rules)을 확인해 주세요.');
+        });
+      }
+    }
+
+    function initFirebaseRealtimeSync() {
+      if (!window.firebase) return;
+      try {
+        let cfg = DEFAULT_FIREBASE_CONFIG;
+        if (appData.firebaseConfig && appData.firebaseConfig.rawJson) {
+          try {
+            const custom = JSON.parse(appData.firebaseConfig.rawJson);
+            if (custom && custom.databaseURL) cfg = custom;
+          } catch (_) {}
+        }
+        if (!firebase.apps.length) {
+          firebase.initializeApp(cfg);
+        }
+        trtrDbRef = firebase.database().ref('trtr_crew_data');
+
+        // Monitor connection state
+        firebase.database().ref('.info/connected').on('value', (snap) => {
+          firebaseConnected = Boolean(snap.val());
+          updateFirebaseIndicator();
+        });
+
+        // Listen for real-time updates across all admin devices
+        trtrDbRef.on('value', (snapshot) => {
+          const cloudVal = snapshot.val();
+          if (!cloudVal) {
+            // First-time seed: push current local data to Firebase
+            const seedPayload = JSON.parse(JSON.stringify(appData));
+            seedPayload.updatedAt = Date.now();
+            trtrDbRef.set(seedPayload).catch(err => console.error('Initial seed error:', err));
+            return;
+          }
+          const cleanCloud = sanitizeAppData(cloudVal);
+          if (!cleanCloud) return;
+
+          const localJson = JSON.stringify({
+            members: appData.members,
+            events: appData.events,
+            races: appData.races,
+            sheets: appData.sheets
+          });
+          const cloudJson = JSON.stringify({
+            members: cleanCloud.members,
+            events: cleanCloud.events,
+            races: cleanCloud.races,
+            sheets: cleanCloud.sheets
+          });
+
+          if (localJson !== cloudJson) {
+            isRemoteSyncing = true;
+            appData = {
+              ...cleanCloud,
+              firebaseConfig: appData.firebaseConfig || cleanCloud.firebaseConfig
+            };
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (_) {}
+            refreshAll();
+            isRemoteSyncing = false;
+            showToast('실시간 크루 데이터가 업데이트되었습니다.');
+          }
+        }, (err) => {
+          console.error('Firebase read error:', err);
+          firebaseConnected = false;
+          updateFirebaseIndicator();
+        });
+      } catch (err) {
+        console.error('Firebase init error:', err);
       }
     }
 
     function resetAllData() {
       appData = JSON.parse(JSON.stringify(INITIAL_DATA));
       appData.sheets = createDefaultSheets();
+      appData.firebaseConfig = { projectId: DEFAULT_FIREBASE_CONFIG.projectId };
       activeSheetIdx = 0;
       selectedCell = { r: 0, c: 0 };
       editingCell = null;
@@ -1486,11 +1601,14 @@
       const dot = document.getElementById('firebase-dot');
       const label = document.getElementById('firebase-status-label');
       if (!dot || !label) return;
-      if (appData.firebaseConfig && appData.firebaseConfig.projectId) {
+      if (firebaseConnected) {
+        dot.className = 'w-2 h-2 rounded-full bg-trtr-neon animate-pulse';
+        label.textContent = `실시간 동기화 (trtr-f7c03)`;
+      } else if (trtrDbRef) {
         dot.className = 'w-2 h-2 rounded-full bg-sky-400';
-        label.textContent = `FB: ${appData.firebaseConfig.projectId}`;
+        label.textContent = `DB 연결 중 (trtr-f7c03)`;
       } else {
-        dot.className = 'w-2 h-2 rounded-full bg-trtr-neon';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
         label.textContent = '로컬 저장 활성';
       }
     }
@@ -3319,6 +3437,7 @@
     // ---------- 9. BOOTSTRAP ON LOAD ----------
     window.onload = function () {
       switchTab('members');
+      initFirebaseRealtimeSync();
       if (window.lucide) lucide.createIcons();
     };
   </script>
