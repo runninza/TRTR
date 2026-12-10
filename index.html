@@ -761,6 +761,21 @@
         <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden flex flex-col">
           <!-- Toolbar -->
           <div class="px-3 py-2 bg-zinc-900/90 border-b border-trtr-border flex flex-wrap items-center gap-1.5 text-xs">
+            <span id="excel-selection-badge" class="px-2 py-1 rounded-md bg-zinc-950 border border-zinc-800 font-display font-bold text-[11px] text-trtr-neon">A1</span>
+            <button type="button" onclick="copySelectedExcelRange()" title="선택 영역 복사 (Ctrl+C)" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-semibold text-zinc-200 inline-flex items-center gap-1">
+              <i data-lucide="copy" class="w-3.5 h-3.5 text-trtr-neon"></i>
+              <span>복사</span>
+            </button>
+            <button type="button" onclick="pasteToSelectedExcelRange()" title="붙여넣기 (Ctrl+V)" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-semibold text-zinc-200 inline-flex items-center gap-1">
+              <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-sky-400"></i>
+              <span>붙여넣기</span>
+            </button>
+            <button type="button" onclick="clearSelectedExcelRange()" title="선택 영역 지우기 (Delete)" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-rose-950 border border-zinc-800 font-semibold text-zinc-400 hover:text-rose-300">
+              비우기
+            </button>
+
+            <div class="h-4 w-px bg-zinc-800 mx-0.5"></div>
+
             <button type="button" onclick="toggleCellStyle('bold')" title="굵게" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-display font-black text-white">B</button>
             <button type="button" onclick="toggleCellStyle('comma')" title="천 단위 콤마 서식" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-display font-bold text-trtr-neon">₩,000</button>
 
@@ -1322,7 +1337,38 @@
     // Excel Spreadsheet State
     let activeSheetIdx = 0;
     let selectedCell = { r: 0, c: 0 };
+    let selectionAnchor = { r: 0, c: 0 };
+    let isDraggingExcel = false;
     let editingCell = null;
+    let internalClipboardMatrix = null; // 2D array of { v, bold, align, bg, comma }
+
+    function getSelectionBounds(sheet) {
+      const maxR = Math.max(0, (sheet?.rows || 1) - 1);
+      const maxC = Math.max(0, (sheet?.cols || 1) - 1);
+      const r1 = Math.max(0, Math.min(maxR, Math.min(selectionAnchor.r, selectedCell.r)));
+      const r2 = Math.max(0, Math.min(maxR, Math.max(selectionAnchor.r, selectedCell.r)));
+      const c1 = Math.max(0, Math.min(maxC, Math.min(selectionAnchor.c, selectedCell.c)));
+      const c2 = Math.max(0, Math.min(maxC, Math.max(selectionAnchor.c, selectedCell.c)));
+      return { r1, r2, c1, c2 };
+    }
+
+    function formatRangeRef(bounds) {
+      const startRef = `${colIndexToLetter(bounds.c1)}${bounds.r1 + 1}`;
+      const endRef = `${colIndexToLetter(bounds.c2)}${bounds.r2 + 1}`;
+      return startRef === endRef ? startRef : `${startRef}:${endRef}`;
+    }
+
+    function shiftFormulaRefs(rawValue, deltaR, deltaC) {
+      if (!rawValue || !String(rawValue).startsWith('=')) return rawValue;
+      if (deltaR === 0 && deltaC === 0) return rawValue;
+      return String(rawValue).replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (full, cLock, colStr, rLock, rowStr) => {
+        const baseC = letterToColIndex(colStr);
+        const baseR = parseInt(rowStr, 10) - 1;
+        const nextC = cLock ? baseC : Math.max(0, baseC + deltaC);
+        const nextR = rLock ? baseR : Math.max(0, baseR + deltaR);
+        return `${cLock}${colIndexToLetter(nextC)}${rLock}${nextR + 1}`;
+      });
+    }
 
     function createDefaultSheets() {
       return [
@@ -1416,1438 +1462,6 @@
       ];
     }
 
-    function sanitizeAppData(parsed) {
-      if (!parsed || typeof parsed !== 'object') return null;
-      const members = Array.isArray(parsed.members) ? parsed.members.map(m => ({
-        ...m,
-        role: ['운영진', '정회원', '휴면', '탈퇴', '강퇴'].includes(m.role) ? m.role : '정회원',
-        dues: ['운영진', '휴면'].includes(m.role) ? '면제' : (m.dues === '미납' ? '미납' : '납부'),
-        nrc: (m.nrc === 'O' || m.nrc === '가입') ? 'O' : 'X',
-        warning: ['없음', '1차', '2차'].includes(m.warning) ? m.warning : '없음',
-        pb10k: m.pb10k || '',
-        pbHalf: m.pbHalf || '',
-        pbFull: m.pbFull || ''
-      })) : [];
-      const events = Array.isArray(parsed.events) ? parsed.events.map(ev => ({
-        ...ev,
-        participants: Array.isArray(ev.participants) ? ev.participants : []
-      })) : [];
-      const races = Array.isArray(parsed.races) ? parsed.races.map(rc => ({
-        ...rc,
-        participants: Array.isArray(rc.participants) ? rc.participants : []
-      })) : [];
-      const sheets = (Array.isArray(parsed.sheets) && parsed.sheets.length > 0)
-        ? parsed.sheets.map(s => ({ ...s, cells: s.cells || {} }))
-        : createDefaultSheets();
-      return {
-        members,
-        events,
-        races,
-        sheets,
-        firebaseConfig: parsed.firebaseConfig || { projectId: DEFAULT_FIREBASE_CONFIG.projectId },
-        updatedAt: parsed.updatedAt || Date.now()
-      };
-    }
-
-    function loadData() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const clean = sanitizeAppData(parsed);
-          if (clean && Array.isArray(parsed.members)) {
-            return clean;
-          }
-        }
-      } catch (err) {
-        console.error('Data load error:', err);
-      }
-      const fresh = JSON.parse(JSON.stringify(INITIAL_DATA));
-      fresh.sheets = createDefaultSheets();
-      fresh.firebaseConfig = { projectId: DEFAULT_FIREBASE_CONFIG.projectId };
-      return fresh;
-    }
-
-    function saveData() {
-      try {
-        appData.updatedAt = Date.now();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-      } catch (err) {
-        console.error('Data save error:', err);
-      }
-      if (trtrDbRef && !isRemoteSyncing) {
-        const payload = JSON.parse(JSON.stringify(appData));
-        trtrDbRef.set(payload).catch(err => {
-          console.error('Firebase sync write error:', err);
-          showToast('클라우드 저장 오류: Firebase 규칙(Rules)을 확인해 주세요.');
-        });
-      }
-    }
-
-    function initFirebaseRealtimeSync() {
-      if (!window.firebase) return;
-      try {
-        let cfg = DEFAULT_FIREBASE_CONFIG;
-        if (appData.firebaseConfig && appData.firebaseConfig.rawJson) {
-          try {
-            const custom = JSON.parse(appData.firebaseConfig.rawJson);
-            if (custom && custom.databaseURL) cfg = custom;
-          } catch (_) {}
-        }
-        if (!firebase.apps.length) {
-          firebase.initializeApp(cfg);
-        }
-        trtrDbRef = firebase.database().ref('trtr_crew_data');
-
-        // Monitor connection state
-        firebase.database().ref('.info/connected').on('value', (snap) => {
-          firebaseConnected = Boolean(snap.val());
-          updateFirebaseIndicator();
-        });
-
-        // Listen for real-time updates across all admin devices
-        trtrDbRef.on('value', (snapshot) => {
-          const cloudVal = snapshot.val();
-          if (!cloudVal) {
-            // First-time seed: push current local data to Firebase
-            const seedPayload = JSON.parse(JSON.stringify(appData));
-            seedPayload.updatedAt = Date.now();
-            trtrDbRef.set(seedPayload).catch(err => console.error('Initial seed error:', err));
-            return;
-          }
-          const cleanCloud = sanitizeAppData(cloudVal);
-          if (!cleanCloud) return;
-
-          const localJson = JSON.stringify({
-            members: appData.members,
-            events: appData.events,
-            races: appData.races,
-            sheets: appData.sheets
-          });
-          const cloudJson = JSON.stringify({
-            members: cleanCloud.members,
-            events: cleanCloud.events,
-            races: cleanCloud.races,
-            sheets: cleanCloud.sheets
-          });
-
-          if (localJson !== cloudJson) {
-            isRemoteSyncing = true;
-            appData = {
-              ...cleanCloud,
-              firebaseConfig: appData.firebaseConfig || cleanCloud.firebaseConfig
-            };
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-            } catch (_) {}
-            refreshAll();
-            isRemoteSyncing = false;
-            showToast('실시간 크루 데이터가 업데이트되었습니다.');
-          }
-        }, (err) => {
-          console.error('Firebase read error:', err);
-          firebaseConnected = false;
-          updateFirebaseIndicator();
-        });
-      } catch (err) {
-        console.error('Firebase init error:', err);
-      }
-    }
-
-    function resetAllData() {
-      appData = JSON.parse(JSON.stringify(INITIAL_DATA));
-      appData.sheets = createDefaultSheets();
-      appData.firebaseConfig = { projectId: DEFAULT_FIREBASE_CONFIG.projectId };
-      activeSheetIdx = 0;
-      selectedCell = { r: 0, c: 0 };
-      editingCell = null;
-      saveData();
-      refreshAll();
-      showToast('초기 샘플 데이터가 복원되었습니다.');
-    }
-
-    function showToast(message) {
-      const toast = document.getElementById('toast');
-      const msgEl = document.getElementById('toast-msg');
-      if (!toast || !msgEl) return;
-      msgEl.textContent = message;
-      toast.classList.remove('translate-y-24', 'opacity-0');
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => {
-        toast.classList.add('translate-y-24', 'opacity-0');
-      }, 2600);
-    }
-
-    function normalizeUrl(url) {
-      if (!url) return '';
-      const trimmed = url.trim();
-      if (!trimmed) return '';
-      return /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
-    }
-
-    function formatDateTime(dtStr) {
-      if (!dtStr) return '-';
-      const parts = dtStr.split('T');
-      return parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
-    }
-
-    function closeModal(modalId) {
-      const el = document.getElementById(modalId);
-      if (el) el.classList.add('hidden');
-    }
-
-    // Firebase Config Helpers
-    function updateFirebaseIndicator() {
-      const dot = document.getElementById('firebase-dot');
-      const label = document.getElementById('firebase-status-label');
-      if (!dot || !label) return;
-      if (firebaseConnected) {
-        dot.className = 'w-2 h-2 rounded-full bg-trtr-neon animate-pulse';
-        label.textContent = `실시간 동기화 (trtr-f7c03)`;
-      } else if (trtrDbRef) {
-        dot.className = 'w-2 h-2 rounded-full bg-sky-400';
-        label.textContent = `DB 연결 중 (trtr-f7c03)`;
-      } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = '로컬 저장 활성';
-      }
-    }
-
-    function openFirebaseModal() {
-      const cfg = appData.firebaseConfig || {};
-      document.getElementById('fb-project-id').value = cfg.projectId || '';
-      document.getElementById('fb-config-json').value = cfg.rawJson || '';
-      document.getElementById('firebase-modal').classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function saveFirebaseConfig() {
-      const pid = document.getElementById('fb-project-id').value.trim();
-      const rawJson = document.getElementById('fb-config-json').value.trim();
-      appData.firebaseConfig = { projectId: pid, rawJson };
-      saveData();
-      updateFirebaseIndicator();
-      closeModal('firebase-modal');
-      showToast('Firebase 연동 설정이 저장되었습니다.');
-    }
-
-    function clearFirebaseConfig() {
-      appData.firebaseConfig = null;
-      saveData();
-      updateFirebaseIndicator();
-      closeModal('firebase-modal');
-      showToast('로컬 저장 전용 모드로 전환되었습니다.');
-    }
-
-    // ---------- 2. TAB NAVIGATION ----------
-    function switchTab(tabName) {
-      activeTab = tabName;
-      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
-      const target = document.getElementById(`tab-${tabName}`);
-      if (target) target.classList.remove('hidden');
-
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        if (btn.dataset.tab === tabName) {
-          btn.classList.add('tab-active');
-          btn.classList.remove('text-zinc-400', 'hover:text-white', 'hover:bg-zinc-800/60');
-        } else {
-          btn.classList.remove('tab-active');
-          btn.classList.add('text-zinc-400', 'hover:text-white', 'hover:bg-zinc-800/60');
-        }
-      });
-
-      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
-        if (btn.dataset.tab === tabName) {
-          btn.classList.add('text-trtr-neon', 'bg-zinc-900', 'font-bold');
-          btn.classList.remove('text-zinc-400');
-        } else {
-          btn.classList.remove('text-trtr-neon', 'bg-zinc-900', 'font-bold');
-          btn.classList.add('text-zinc-400');
-        }
-      });
-
-      refreshAll();
-    }
-
-    function refreshAll() {
-      updateFirebaseIndicator();
-      renderMembers();
-      renderEvents();
-      renderRaces();
-      calculateFuel();
-      renderStats();
-      renderExcel();
-      if (window.lucide) lucide.createIcons();
-    }
-
-    // ---------- 3. TAB 1: MEMBERS (명부) ----------
-    function getRoleBadgeHtml(role) {
-      const styles = {
-        '운영진': 'bg-trtr-neonDim text-trtr-neon border-trtr-neon/35',
-        '정회원': 'bg-zinc-800 text-zinc-200 border-zinc-700',
-        '휴면': 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-        '탈퇴': 'bg-zinc-900 text-zinc-500 border-zinc-800',
-        '강퇴': 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-      };
-      return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-bold border whitespace-nowrap ${styles[role] || styles['정회원']}">${role}</span>`;
-    }
-
-    function sortMembers(key) {
-      if (memberSortKey === key) {
-        memberSortAsc = !memberSortAsc;
-      } else {
-        memberSortKey = key;
-        memberSortAsc = (key === 'name');
-      }
-      renderMembers();
-    }
-
-    function toggleDues(id) {
-      const m = appData.members.find(item => item.id === id);
-      if (!m || ['운영진', '휴면'].includes(m.role)) return;
-      m.dues = m.dues === '납부' ? '미납' : '납부';
-      saveData();
-      renderMembers();
-      showToast(`${m.name}님 회비: [${m.dues}]`);
-    }
-
-    function toggleNrc(id) {
-      const m = appData.members.find(item => item.id === id);
-      if (!m) return;
-      m.nrc = m.nrc === 'O' ? 'X' : 'O';
-      saveData();
-      renderMembers();
-      showToast(`${m.name}님 NRC: [${m.nrc}]`);
-    }
-
-    function dialMemberPhone(e, rawPhone) {
-      e.stopPropagation();
-      const digits = (rawPhone || '').replace(/[^0-9+]/g, '');
-      if (!digits) return;
-      window.location.href = `tel:${digits}`;
-    }
-
-    function buildMemberRow(m, isInactive) {
-      let duesCell = '';
-      if (['운영진', '휴면'].includes(m.role)) {
-        const isDormant = m.role === '휴면';
-        const lockStyle = isDormant
-          ? 'bg-zinc-900 text-amber-300/80 border-amber-500/30'
-          : 'bg-zinc-900 text-trtr-neon/75 border-trtr-neon/25';
-        duesCell = `<button type="button" disabled aria-disabled="true" title="${m.role}은 회비가 면제되어 변경할 수 없습니다" class="px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold border opacity-75 cursor-not-allowed pointer-events-none select-none whitespace-nowrap ${lockStyle}">면제</button>`;
-      } else if (m.dues === '납부') {
-        duesCell = `<button type="button" onclick="toggleDues('${m.id}')" class="px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-trtr-neonDim text-trtr-neon border border-trtr-neon/40 hover:bg-trtr-neon hover:text-black transition cursor-pointer whitespace-nowrap">납부</button>`;
-      } else {
-        duesCell = `<button type="button" onclick="toggleDues('${m.id}')" class="px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500 hover:text-white transition cursor-pointer whitespace-nowrap">미납</button>`;
-      }
-
-      const nrcCell = m.nrc === 'O'
-        ? `<button type="button" onclick="toggleNrc('${m.id}')" class="px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-zinc-800 text-white border border-zinc-700 hover:border-trtr-neon hover:text-trtr-neon transition cursor-pointer whitespace-nowrap">O</button>`
-        : `<button type="button" onclick="toggleNrc('${m.id}')" class="px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold bg-zinc-900 text-zinc-500 border border-zinc-800 hover:border-zinc-600 hover:text-zinc-300 transition cursor-pointer whitespace-nowrap">X</button>`;
-
-      const cleanPhone = m.phone ? m.phone.replace(/[^0-9+]/g, '') : '';
-      const phoneSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
-
-      const phoneBlock = m.phone
-        ? `<div class="mt-0.5 flex items-center gap-1.5">
-             <span class="text-[11px] sm:text-xs font-display text-zinc-300 truncate">${m.phone}</span>
-             <a href="tel:${cleanPhone}" target="_top" onclick="dialMemberPhone(event, '${cleanPhone}')" title="${m.name}님에게 바로 전화걸기" class="inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-md bg-trtr-neonDim hover:bg-trtr-neon text-trtr-neon hover:text-black border border-trtr-neon/40 transition shrink-0">
-               ${phoneSvg}
-               <span class="hidden sm:inline text-[10px] font-bold">통화</span>
-             </a>
-           </div>`
-        : `<div class="mt-0.5 text-[10px] text-zinc-600">연락처 없음</div>`;
-
-      const warnHtml = m.warning && m.warning !== '없음'
-        ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${m.warning === '2차' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/35' : 'bg-amber-500/20 text-amber-300 border border-amber-500/35'}">${m.warning}</span>`
-        : '';
-
-      const shortJoin = m.joinDate ? m.joinDate.slice(2) : '-';
-
-      const instaBlock = (m.insta || warnHtml)
-        ? `<div class="mt-0.5 flex items-center gap-1.5 flex-wrap">
-             ${m.insta ? `<span class="text-[10px] sm:text-[11px] text-zinc-500 truncate">${m.insta}</span>` : ''}
-             ${warnHtml}
-           </div>`
-        : '';
-
-      return `
-        <tr class="hover:bg-zinc-900/60 transition ${isInactive ? 'opacity-85' : ''}">
-          <td class="py-2.5 px-2 sm:px-4 align-middle">
-            <div class="flex items-center flex-wrap gap-1">
-              <span class="font-bold ${isInactive ? 'text-zinc-300' : 'text-white'} text-xs sm:text-sm">${m.name}</span>
-              ${getRoleBadgeHtml(m.role)}
-              ${m.mbti && m.mbti !== '미입력' ? `<span class="px-1 py-0.2 rounded bg-zinc-900 border border-zinc-800 font-display font-bold text-[10px] text-trtr-neon">${m.mbti}</span>` : ''}
-            </div>
-            ${phoneBlock}
-            ${instaBlock}
-          </td>
-
-          <td class="py-2.5 px-1 sm:px-3 align-middle font-display text-[11px] sm:text-xs text-zinc-300 whitespace-nowrap">
-            <span class="sm:hidden">${shortJoin}</span>
-            <span class="hidden sm:inline">${m.joinDate || '-'}</span>
-          </td>
-
-          <td class="py-2.5 px-1 sm:px-3 text-center align-middle">${duesCell}</td>
-          <td class="py-2.5 px-1 sm:px-3 text-center align-middle">${nrcCell}</td>
-
-          <td class="py-2.5 px-1.5 sm:px-4 text-right align-middle whitespace-nowrap">
-            <button type="button" onclick="openMemberModal('${m.id}')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-semibold transition">
-              관리
-            </button>
-          </td>
-        </tr>
-      `;
-    }
-
-    function renderMembers() {
-      document.querySelectorAll('.member-sort-ind').forEach(el => {
-        const k = el.dataset.key;
-        if (k === memberSortKey) {
-          el.textContent = memberSortAsc ? '↑' : '↓';
-          el.className = 'member-sort-ind text-trtr-neon font-bold';
-        } else {
-          el.textContent = '↕';
-          el.className = 'member-sort-ind text-zinc-600';
-        }
-      });
-
-      const allActive = appData.members.filter(m => ['운영진', '정회원'].includes(m.role));
-      const paidCount = allActive.filter(m => m.role === '운영진' || m.dues === '납부').length;
-      const unpaidCount = allActive.filter(m => m.role !== '운영진' && m.dues === '미납').length;
-      const nrcCount = allActive.filter(m => m.nrc === 'O').length;
-      const nonNrcCount = allActive.filter(m => m.nrc !== 'O').length;
-
-      document.getElementById('member-summary-cards').innerHTML = `
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
-          <div class="text-[11px] sm:text-xs text-zinc-400">활동 멤버</div>
-          <div class="mt-1 text-lg sm:text-2xl font-display font-black text-white">${allActive.length}<span class="text-xs font-normal text-zinc-400 ml-1">명</span></div>
-        </div>
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
-          <div class="text-[11px] sm:text-xs text-zinc-400">회비 현황</div>
-          <div class="mt-1.5 flex items-baseline gap-2 sm:gap-3 flex-wrap">
-            <div>
-              <span class="text-[11px] text-zinc-400 mr-1">납부</span>
-              <span class="text-base sm:text-xl font-display font-black text-trtr-neon">${paidCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
-            </div>
-            <span class="text-zinc-700 text-xs">/</span>
-            <div>
-              <span class="text-[11px] text-zinc-400 mr-1">미납</span>
-              <span class="text-base sm:text-xl font-display font-black text-rose-400">${unpaidCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
-            </div>
-          </div>
-        </div>
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
-          <div class="text-[11px] sm:text-xs text-zinc-400">NRC 현황</div>
-          <div class="mt-1.5 flex items-baseline gap-2 sm:gap-3 flex-wrap">
-            <div>
-              <span class="text-[11px] text-zinc-400 mr-1">가입</span>
-              <span class="text-base sm:text-xl font-display font-black text-sky-400">${nrcCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
-            </div>
-            <span class="text-zinc-700 text-xs">/</span>
-            <div>
-              <span class="text-[11px] text-zinc-400 mr-1">비가입</span>
-              <span class="text-base sm:text-xl font-display font-black text-zinc-300">${nonNrcCount}</span><span class="text-[11px] text-zinc-400 ml-0.5">명</span>
-            </div>
-          </div>
-        </div>
-      `;
-
-      const query = (document.getElementById('member-search')?.value || '').trim().toLowerCase();
-      const roleFilter = document.getElementById('member-role-filter')?.value || 'ALL';
-
-      const filtered = appData.members.filter(m => {
-        const matchQuery = !query ||
-          m.name.toLowerCase().includes(query) ||
-          (m.insta && m.insta.toLowerCase().includes(query)) ||
-          (m.phone && m.phone.includes(query));
-        const matchRole = roleFilter === 'ALL' || m.role === roleFilter;
-        return matchQuery && matchRole;
-      });
-
-      filtered.sort((a, b) => {
-        let cmp = 0;
-        if (memberSortKey === 'name') {
-          cmp = a.name.localeCompare(b.name, 'ko');
-        } else if (memberSortKey === 'joinDate') {
-          cmp = (a.joinDate || '').localeCompare(b.joinDate || '');
-        } else if (memberSortKey === 'dues') {
-          const rank = item => ['운영진', '휴면'].includes(item.role) ? 2 : (item.dues === '납부' ? 1 : 0);
-          cmp = rank(a) - rank(b);
-        } else if (memberSortKey === 'nrc') {
-          cmp = (a.nrc === 'O' ? 1 : 0) - (b.nrc === 'O' ? 1 : 0);
-        }
-        return memberSortAsc ? cmp : -cmp;
-      });
-
-      const activeList = filtered.filter(m => ['운영진', '정회원'].includes(m.role));
-      const dormantList = filtered.filter(m => m.role === '휴면');
-      const inactiveList = filtered.filter(m => ['탈퇴', '강퇴'].includes(m.role));
-
-      document.getElementById('active-members-badge').textContent = `${activeList.length}명`;
-      document.getElementById('dormant-members-badge').textContent = `${dormantList.length}명`;
-      document.getElementById('inactive-members-badge').textContent = `${inactiveList.length}명`;
-
-      document.getElementById('active-members-tbody').innerHTML = activeList.length
-        ? activeList.map(m => buildMemberRow(m, false)).join('')
-        : `<tr><td colspan="5" class="py-8 text-center text-zinc-500 text-xs sm:text-sm">조건에 맞는 활동 멤버가 없습니다.</td></tr>`;
-
-      document.getElementById('dormant-members-tbody').innerHTML = dormantList.length
-        ? dormantList.map(m => buildMemberRow(m, false)).join('')
-        : `<tr><td colspan="5" class="py-6 text-center text-zinc-500 text-xs sm:text-sm">휴면 멤버가 없습니다.</td></tr>`;
-
-      document.getElementById('inactive-members-tbody').innerHTML = inactiveList.length
-        ? inactiveList.map(m => buildMemberRow(m, true)).join('')
-        : `<tr><td colspan="5" class="py-6 text-center text-zinc-500 text-xs sm:text-sm">탈퇴·강퇴 멤버가 없습니다.</td></tr>`;
-    }
-
-    function handleRoleDuesLock(fallbackDues = '납부') {
-      const role = document.getElementById('m-role').value;
-      const duesSel = document.getElementById('m-dues');
-      if (['운영진', '휴면'].includes(role)) {
-        duesSel.value = '면제';
-        duesSel.disabled = true;
-      } else {
-        duesSel.disabled = false;
-        if (duesSel.value === '면제') {
-          duesSel.value = fallbackDues === '미납' ? '미납' : '납부';
-        }
-      }
-    }
-
-    function openMemberModal(id = null) {
-      const modal = document.getElementById('member-modal');
-      modal.classList.remove('hidden');
-      const delBtn = document.getElementById('m-delete-btn');
-
-      if (id) {
-        const m = appData.members.find(x => x.id === id);
-        if (!m) return;
-        document.getElementById('member-modal-title').textContent = '크루원 정보 수정';
-        document.getElementById('m-id').value = m.id;
-        document.getElementById('m-name').value = m.name;
-        document.getElementById('m-phone').value = m.phone || '';
-        document.getElementById('m-insta').value = m.insta || '';
-        document.getElementById('m-mbti').value = m.mbti || '미입력';
-        document.getElementById('m-role').value = m.role;
-        document.getElementById('m-joinDate').value = m.joinDate || '';
-        document.getElementById('m-dues').value = ['운영진', '휴면'].includes(m.role) ? '면제' : m.dues;
-        handleRoleDuesLock(m.dues);
-        document.getElementById('m-nrc').value = m.nrc === 'O' ? 'O' : 'X';
-        document.getElementById('m-warning').value = m.warning || '없음';
-        document.getElementById('m-pb10k').value = m.pb10k || '';
-        document.getElementById('m-pbHalf').value = m.pbHalf || '';
-        document.getElementById('m-pbFull').value = m.pbFull || '';
-        document.getElementById('m-warningNote').value = m.warningNote || '';
-        delBtn.classList.remove('hidden');
-      } else {
-        document.getElementById('member-modal-title').textContent = '신규 크루원 등록';
-        document.getElementById('m-id').value = '';
-        document.getElementById('m-name').value = '';
-        document.getElementById('m-phone').value = '';
-        document.getElementById('m-insta').value = '';
-        document.getElementById('m-mbti').value = '미입력';
-        document.getElementById('m-role').value = '정회원';
-        document.getElementById('m-joinDate').value = new Date().toISOString().split('T')[0];
-        document.getElementById('m-dues').value = '납부';
-        handleRoleDuesLock('납부');
-        document.getElementById('m-nrc').value = 'O';
-        document.getElementById('m-warning').value = '없음';
-        document.getElementById('m-pb10k').value = '';
-        document.getElementById('m-pbHalf').value = '';
-        document.getElementById('m-pbFull').value = '';
-        document.getElementById('m-warningNote').value = '';
-        delBtn.classList.add('hidden');
-      }
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function saveMember(e) {
-      e.preventDefault();
-      const id = document.getElementById('m-id').value;
-      const role = document.getElementById('m-role').value;
-      let insta = document.getElementById('m-insta').value.trim();
-      if (insta && !insta.startsWith('@')) insta = '@' + insta;
-
-      const memberObj = {
-        id: id || 'm_' + Date.now(),
-        name: document.getElementById('m-name').value.trim(),
-        phone: document.getElementById('m-phone').value.trim(),
-        insta,
-        mbti: document.getElementById('m-mbti').value,
-        role,
-        joinDate: document.getElementById('m-joinDate').value,
-        dues: ['운영진', '휴면'].includes(role) ? '면제' : document.getElementById('m-dues').value,
-        nrc: document.getElementById('m-nrc').value,
-        warning: document.getElementById('m-warning').value,
-        pb10k: document.getElementById('m-pb10k').value.trim(),
-        pbHalf: document.getElementById('m-pbHalf').value.trim(),
-        pbFull: document.getElementById('m-pbFull').value.trim(),
-        warningNote: document.getElementById('m-warningNote').value.trim(),
-      };
-
-      if (id) {
-        const idx = appData.members.findIndex(x => x.id === id);
-        if (idx > -1) appData.members[idx] = memberObj;
-        showToast(`${memberObj.name}님 정보가 수정되었습니다.`);
-      } else {
-        appData.members.unshift(memberObj);
-        showToast(`${memberObj.name}님이 명부에 등록되었습니다.`);
-      }
-
-      saveData();
-      closeModal('member-modal');
-      refreshAll();
-    }
-
-    function deleteMemberFromModal() {
-      const id = document.getElementById('m-id').value;
-      if (!id) return;
-      const m = appData.members.find(x => x.id === id);
-      appData.members = appData.members.filter(x => x.id !== id);
-      saveData();
-      closeModal('member-modal');
-      refreshAll();
-      if (m) showToast(`${m.name}님이 명부에서 삭제되었습니다.`);
-    }
-
-    // ---------- 4. TAB 2: EVENTS (정기런 & 벙) ----------
-    function setEventFilter(filter) {
-      eventFilter = filter;
-      ['ALL', '정기런', '벙'].forEach(f => {
-        const btn = document.getElementById(`ev-filter-${f}`);
-        if (!btn) return;
-        if (f === filter) {
-          btn.classList.add('tab-active');
-          btn.classList.remove('bg-trtr-surface', 'border', 'border-trtr-border', 'text-zinc-400');
-        } else {
-          btn.classList.remove('tab-active');
-          btn.classList.add('bg-trtr-surface', 'border', 'border-trtr-border', 'text-zinc-400');
-        }
-      });
-      renderEvents();
-    }
-
-    function renderEvents() {
-      const list = appData.events
-        .filter(ev => eventFilter === 'ALL' || ev.type === eventFilter)
-        .sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
-
-      const grid = document.getElementById('events-grid');
-      if (!grid) return;
-
-      if (list.length === 0) {
-        grid.innerHTML = `<div class="col-span-full py-12 text-center bg-trtr-surface border border-trtr-border rounded-2xl text-zinc-500 text-sm">등록된 일정이 없습니다.</div>`;
-        return;
-      }
-
-      grid.innerHTML = list.map(ev => {
-        const host = appData.members.find(m => m.id === ev.hostId);
-        const hostName = host ? host.name : '알 수 없음';
-        const isRegular = ev.type === '정기런';
-
-        const typeBadge = isRegular
-          ? `<span class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-trtr-neon text-black">정기런</span>`
-          : `<span class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-400/20 text-amber-300 border border-amber-400/30">벙</span>`;
-
-        const participantNames = (ev.participants || [])
-          .map(pid => appData.members.find(m => m.id === pid)?.name)
-          .filter(Boolean)
-          .sort((a, b) => a.localeCompare(b, 'ko'));
-
-        return `
-          <div class="bg-trtr-surface border border-trtr-border hover:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 transition">
-            <div class="space-y-3">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex items-center gap-2 flex-wrap">
-                  ${typeBadge}
-                  ${ev.isAdminHost ? `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-800 text-trtr-neon border border-trtr-neon/25">운영진</span>` : ''}
-                </div>
-                <div class="flex items-center gap-1">
-                  <button type="button" onclick="openEventModal('${ev.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                  <button type="button" onclick="deleteEvent('${ev.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-950 text-zinc-400 hover:text-rose-400" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                </div>
-              </div>
-
-              <div>
-                <h3 class="text-base sm:text-lg font-bold text-white">${ev.title}</h3>
-                <div class="mt-2 space-y-1 text-xs text-zinc-400">
-                  <div class="flex items-center gap-2"><i data-lucide="user" class="w-3.5 h-3.5 text-zinc-500"></i> 주최자: <span class="text-zinc-200 font-semibold">${hostName}</span></div>
-                  <div class="flex items-center gap-2"><i data-lucide="clock" class="w-3.5 h-3.5 text-zinc-500"></i> 일시: <span class="text-zinc-200">${formatDateTime(ev.datetime)}</span></div>
-                  <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-zinc-500"></i> 장소: <span class="text-zinc-200">${ev.location}</span></div>
-                </div>
-              </div>
-
-              ${ev.memo ? `<div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300">${ev.memo}</div>` : ''}
-            </div>
-
-            <div class="pt-3 border-t border-trtr-border">
-              <div class="text-xs text-zinc-400 mb-2">참가자 (<span class="text-trtr-neon font-bold">${participantNames.length}</span>명)</div>
-              <div class="flex flex-wrap gap-1.5">
-                ${participantNames.map(name => `<span class="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-200">${name}</span>`).join('')}
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function openEventModal(id = null) {
-      const modal = document.getElementById('event-modal');
-      modal.classList.remove('hidden');
-
-      const sortedMembers = [...appData.members].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-      const hostSel = document.getElementById('ev-hostId');
-      hostSel.innerHTML = sortedMembers.map(m => `<option value="${m.id}">${m.name} (${m.role})</option>`).join('');
-
-      let selectedIds = [];
-      if (id) {
-        const ev = appData.events.find(x => x.id === id);
-        if (!ev) return;
-        document.getElementById('event-modal-title').textContent = '일정 수정';
-        document.getElementById('ev-id').value = ev.id;
-        document.getElementById('ev-type').value = ev.type;
-        document.getElementById('ev-title').value = ev.title;
-        document.getElementById('ev-hostId').value = ev.hostId;
-        document.getElementById('ev-isAdminHost').checked = !!ev.isAdminHost;
-        document.getElementById('ev-datetime').value = ev.datetime;
-        document.getElementById('ev-location').value = ev.location;
-        document.getElementById('ev-memo').value = ev.memo || '';
-        selectedIds = [...(ev.participants || [])];
-      } else {
-        document.getElementById('event-modal-title').textContent = '새 일정 등록';
-        document.getElementById('ev-id').value = '';
-        document.getElementById('ev-type').value = '정기런';
-        document.getElementById('ev-title').value = '';
-        document.getElementById('ev-datetime').value = new Date().toISOString().slice(0, 16);
-        document.getElementById('ev-location').value = '';
-        document.getElementById('ev-memo').value = '';
-        autoSyncEventAdminCheck();
-      }
-
-      document.getElementById('ev-participants-box').innerHTML = sortedMembers.map(m => `
-        <label class="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer p-1.5 rounded-lg hover:bg-zinc-800">
-          <input type="checkbox" value="${m.id}" onchange="updateEventPartCount()" ${selectedIds.includes(m.id) ? 'checked' : ''} class="ev-part-cb rounded bg-zinc-950 border-zinc-700 text-trtr-neon focus:ring-0" />
-          <span class="truncate">${m.name}</span>
-        </label>
-      `).join('');
-
-      updateEventPartCount();
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function autoSyncEventAdminCheck() {
-      const hostId = document.getElementById('ev-hostId').value;
-      const host = appData.members.find(m => m.id === hostId);
-      document.getElementById('ev-isAdminHost').checked = host?.role === '운영진';
-    }
-
-    function updateEventPartCount() {
-      document.getElementById('ev-part-count').textContent = document.querySelectorAll('.ev-part-cb:checked').length;
-    }
-
-    function toggleAllEventParticipants() {
-      const cbs = document.querySelectorAll('.ev-part-cb');
-      const allChecked = Array.from(cbs).every(cb => cb.checked);
-      cbs.forEach(cb => cb.checked = !allChecked);
-      updateEventPartCount();
-    }
-
-    function saveEvent(e) {
-      e.preventDefault();
-      const id = document.getElementById('ev-id').value;
-      const participants = Array.from(document.querySelectorAll('.ev-part-cb:checked')).map(cb => cb.value);
-
-      const evObj = {
-        id: id || 'ev_' + Date.now(),
-        type: document.getElementById('ev-type').value,
-        title: document.getElementById('ev-title').value.trim(),
-        hostId: document.getElementById('ev-hostId').value,
-        isAdminHost: document.getElementById('ev-isAdminHost').checked,
-        datetime: document.getElementById('ev-datetime').value,
-        location: document.getElementById('ev-location').value.trim(),
-        participants,
-        memo: document.getElementById('ev-memo').value.trim(),
-      };
-
-      if (id) {
-        const idx = appData.events.findIndex(x => x.id === id);
-        if (idx > -1) appData.events[idx] = evObj;
-        showToast('일정이 수정되었습니다.');
-      } else {
-        appData.events.unshift(evObj);
-        showToast(`${evObj.type} 일정이 등록되었습니다.`);
-      }
-
-      saveData();
-      closeModal('event-modal');
-      refreshAll();
-    }
-
-    function deleteEvent(id) {
-      appData.events = appData.events.filter(x => x.id !== id);
-      saveData();
-      refreshAll();
-      showToast('일정이 삭제되었습니다.');
-    }
-
-    // ---------- 5. TAB 3: RACES & CHEERING (대회 & 응원) ----------
-    function renderRaces() {
-      const list = [...appData.races].sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
-      const grid = document.getElementById('races-grid');
-      if (!grid) return;
-
-      if (list.length === 0) {
-        grid.innerHTML = `<div class="col-span-full py-12 text-center bg-trtr-surface border border-trtr-border rounded-2xl text-zinc-500 text-sm">등록된 대회가 없습니다.</div>`;
-        return;
-      }
-
-      const courseOrder = ['Full', 'Half', '10K', '기타', '응원'];
-      const courseStyles = {
-        'Full': {
-          badge: 'bg-rose-500/20 text-rose-300 border-rose-500/35',
-          chip: 'bg-rose-950/30 border-rose-500/25 text-zinc-100'
-        },
-        'Half': {
-          badge: 'bg-sky-500/20 text-sky-300 border-sky-500/35',
-          chip: 'bg-sky-950/30 border-sky-500/25 text-zinc-100'
-        },
-        '10K': {
-          badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
-          chip: 'bg-emerald-950/30 border-emerald-500/25 text-zinc-100'
-        },
-        '기타': {
-          badge: 'bg-zinc-800 text-zinc-300 border-zinc-700',
-          chip: 'bg-zinc-900 border-zinc-800 text-zinc-200'
-        },
-        '응원': {
-          badge: 'bg-pink-500/20 text-pink-300 border-pink-500/35',
-          chip: 'bg-pink-950/30 border-pink-500/25 text-zinc-100'
-        }
-      };
-
-      grid.innerHTML = list.map(rc => {
-        const grouped = { Full: [], Half: [], '10K': [], 기타: [], 응원: [] };
-        let validTotal = 0;
-
-        (rc.participants || []).forEach(p => {
-          let name = '';
-          let isExternal = false;
-          if (p.memberId) {
-            const m = appData.members.find(x => x.id === p.memberId);
-            if (!m) return;
-            name = m.name;
-          } else if (p.customName) {
-            name = p.customName;
-            isExternal = true;
-          } else {
-            return;
-          }
-
-          validTotal++;
-          const key = grouped[p.course] !== undefined ? p.course : '기타';
-          grouped[key].push({ name, isExternal });
-        });
-
-        Object.keys(grouped).forEach(k => {
-          grouped[k].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-        });
-
-        const groupedHtml = courseOrder
-          .filter(c => grouped[c].length > 0)
-          .map(c => {
-            const st = courseStyles[c];
-            const items = grouped[c];
-            return `
-              <div class="flex items-start gap-2.5 bg-zinc-950/70 border border-zinc-800/80 rounded-xl p-2.5">
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold border shrink-0 mt-0.5 ${st.badge}">
-                  ${c} (${items.length})
-                </span>
-                <div class="flex flex-wrap gap-1.5">
-                  ${items.map(item => `
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-medium ${st.chip}">
-                      <span>${item.name}${item.isExternal ? '(외부)' : ''}</span>
-                    </span>
-                  `).join('')}
-                </div>
-              </div>
-            `;
-          }).join('');
-
-        const homeUrl = normalizeUrl(rc.homepageUrl);
-        const mapUrl = normalizeUrl(rc.naverMapUrl);
-
-        const homeBtn = homeUrl
-          ? `<a href="${homeUrl}" target="_blank" rel="noopener noreferrer" title="대회 홈페이지 열기" class="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-trtr-neonDim hover:bg-trtr-neon text-trtr-neon hover:text-black border border-trtr-neon/35 text-[11px] font-bold transition shrink-0">
-               <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-               <span>홈페이지</span>
-             </a>`
-          : '';
-
-        const mapBtn = mapUrl
-          ? `<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" title="네이버지도 열기" class="inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-400 text-emerald-300 hover:text-black border border-emerald-500/35 text-[10px] font-extrabold transition shrink-0">
-               <i data-lucide="map-pin" class="w-3 h-3"></i>
-               <span>지도</span>
-             </a>`
-          : '';
-
-        return `
-          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
-            <div class="space-y-3">
-              <div class="flex items-start justify-between gap-2">
-                <div class="space-y-1.5 min-w-0">
-                  <div class="flex items-center flex-wrap gap-2">
-                    <h3 class="text-base sm:text-lg font-extrabold text-white">${rc.name}</h3>
-                    ${homeBtn}
-                  </div>
-                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-400">
-                    <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-trtr-neon"></i> ${formatDateTime(rc.datetime)}</span>
-                    <span class="flex items-center gap-1.5 flex-wrap">
-                      <span class="flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-trtr-neon"></i> ${rc.location}</span>
-                      ${mapBtn}
-                    </span>
-                  </div>
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="openRaceModal('${rc.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                  <button type="button" onclick="deleteRace('${rc.id}')" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-950 text-zinc-400 hover:text-rose-400" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap gap-1.5">
-                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-500/15 text-rose-300">Full ${grouped.Full.length}명</span>
-                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300">Half ${grouped.Half.length}명</span>
-                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-300">10K ${grouped['10K'].length}명</span>
-                ${grouped['기타'].length > 0 ? `<span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">기타 ${grouped['기타'].length}명</span>` : ''}
-                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-pink-500/15 text-pink-300">응원 ${grouped.응원.length}명</span>
-              </div>
-
-              ${rc.memo ? `<div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300">${rc.memo}</div>` : ''}
-            </div>
-
-            <div class="pt-3 border-t border-trtr-border space-y-2">
-              <div class="text-xs text-zinc-400">출전 및 응원 명단 (총 <span class="text-trtr-neon font-bold">${validTotal}</span>명)</div>
-              ${groupedHtml || `<div class="text-xs text-zinc-600 py-2">등록된 인원이 없습니다.</div>`}
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderManualRaceList() {
-      const container = document.getElementById('rc-manual-list');
-      if (!container) return;
-      if (manualRacePeople.length === 0) {
-        container.innerHTML = `<span class="text-[11px] text-zinc-600">추가된 외부 인원이 없습니다.</span>`;
-        return;
-      }
-      container.innerHTML = manualRacePeople.map((item, idx) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-zinc-200">
-          <span class="font-semibold">${item.customName}</span>
-          <span class="text-[10px] font-bold text-trtr-neon">${item.course}</span>
-          <button type="button" onclick="removeManualRacePerson(${idx})" class="text-zinc-500 hover:text-rose-400 font-bold ml-0.5" title="삭제">&times;</button>
-        </span>
-      `).join('');
-    }
-
-    function addManualRacePerson() {
-      const nameInput = document.getElementById('rc-manual-name');
-      const courseSelect = document.getElementById('rc-manual-course');
-      const name = (nameInput?.value || '').trim();
-      if (!name) {
-        showToast('수기 추가할 이름을 입력해 주세요.');
-        nameInput?.focus();
-        return;
-      }
-      manualRacePeople.push({
-        customName: name,
-        course: courseSelect.value
-      });
-      nameInput.value = '';
-      renderManualRaceList();
-      nameInput.focus();
-    }
-
-    function removeManualRacePerson(idx) {
-      manualRacePeople.splice(idx, 1);
-      renderManualRaceList();
-    }
-
-    function toggleRaceMemberRow(memberId) {
-      const cb = document.getElementById(`rc-cb-${memberId}`);
-      const sel = document.getElementById(`rc-sel-${memberId}`);
-      if (!cb || !sel) return;
-      sel.disabled = !cb.checked;
-    }
-
-    function openRaceModal(id = null) {
-      const modal = document.getElementById('race-modal');
-      modal.classList.remove('hidden');
-
-      const assignMap = {};
-      manualRacePeople = [];
-
-      if (id) {
-        const rc = appData.races.find(x => x.id === id);
-        if (!rc) return;
-        document.getElementById('race-modal-title').textContent = '대회 정보 수정';
-        document.getElementById('rc-id').value = rc.id;
-        document.getElementById('rc-name').value = rc.name;
-        document.getElementById('rc-homepageUrl').value = rc.homepageUrl || '';
-        document.getElementById('rc-datetime').value = rc.datetime;
-        document.getElementById('rc-location').value = rc.location;
-        document.getElementById('rc-naverMapUrl').value = rc.naverMapUrl || '';
-        document.getElementById('rc-memo').value = rc.memo || '';
-
-        (rc.participants || []).forEach(p => {
-          if (p.memberId) {
-            assignMap[p.memberId] = p.course;
-          } else if (p.customName) {
-            manualRacePeople.push({ customName: p.customName, course: p.course });
-          }
-        });
-      } else {
-        document.getElementById('race-modal-title').textContent = '새 대회 등록';
-        document.getElementById('rc-id').value = '';
-        document.getElementById('rc-name').value = '';
-        document.getElementById('rc-homepageUrl').value = '';
-        document.getElementById('rc-datetime').value = new Date().toISOString().slice(0, 16);
-        document.getElementById('rc-location').value = '';
-        document.getElementById('rc-naverMapUrl').value = '';
-        document.getElementById('rc-memo').value = '';
-      }
-
-      document.getElementById('rc-manual-name').value = '';
-      renderManualRaceList();
-
-      const sortedMembers = [...appData.members].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-      document.getElementById('rc-members-box').innerHTML = sortedMembers.map(m => {
-        const isChecked = Boolean(assignMap[m.id]);
-        const currentCourse = assignMap[m.id] || 'Full';
-        return `
-          <div class="flex items-center justify-between bg-zinc-950/80 px-2.5 py-2 rounded-lg border border-zinc-800/80">
-            <label class="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
-              <input type="checkbox" id="rc-cb-${m.id}" data-member-id="${m.id}" onchange="toggleRaceMemberRow('${m.id}')" ${isChecked ? 'checked' : ''} class="rc-member-cb rounded bg-zinc-900 border-zinc-700 text-trtr-neon focus:ring-0" />
-              <span class="text-xs sm:text-sm font-semibold text-white truncate">${m.name}</span>
-              <span class="text-[10px] text-zinc-500 shrink-0">${m.role}</span>
-            </label>
-            <select id="rc-sel-${m.id}" ${isChecked ? '' : 'disabled'} class="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white disabled:opacity-40 focus:outline-none focus:border-trtr-neon">
-              <option value="Full" ${currentCourse === 'Full' ? 'selected' : ''}>Full</option>
-              <option value="Half" ${currentCourse === 'Half' ? 'selected' : ''}>Half</option>
-              <option value="10K" ${currentCourse === '10K' ? 'selected' : ''}>10K</option>
-              <option value="기타" ${currentCourse === '기타' ? 'selected' : ''}>기타</option>
-              <option value="응원" ${currentCourse === '응원' ? 'selected' : ''}>응원</option>
-            </select>
-          </div>
-        `;
-      }).join('');
-
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function saveRace(e) {
-      e.preventDefault();
-      const id = document.getElementById('rc-id').value;
-      const participants = [];
-
-      document.querySelectorAll('.rc-member-cb:checked').forEach(cb => {
-        const memberId = cb.dataset.memberId;
-        const sel = document.getElementById(`rc-sel-${memberId}`);
-        if (sel) {
-          participants.push({ memberId, course: sel.value });
-        }
-      });
-
-      manualRacePeople.forEach(item => {
-        participants.push({ customName: item.customName, course: item.course });
-      });
-
-      const raceObj = {
-        id: id || 'rc_' + Date.now(),
-        name: document.getElementById('rc-name').value.trim(),
-        homepageUrl: normalizeUrl(document.getElementById('rc-homepageUrl').value),
-        datetime: document.getElementById('rc-datetime').value,
-        location: document.getElementById('rc-location').value.trim(),
-        naverMapUrl: normalizeUrl(document.getElementById('rc-naverMapUrl').value),
-        participants,
-        memo: document.getElementById('rc-memo').value.trim(),
-      };
-
-      if (id) {
-        const idx = appData.races.findIndex(x => x.id === id);
-        if (idx > -1) appData.races[idx] = raceObj;
-        showToast('대회 정보가 수정되었습니다.');
-      } else {
-        appData.races.unshift(raceObj);
-        showToast('새 대회가 등록되었습니다.');
-      }
-
-      saveData();
-      closeModal('race-modal');
-      refreshAll();
-    }
-
-    function deleteRace(id) {
-      appData.races = appData.races.filter(x => x.id !== id);
-      saveData();
-      refreshAll();
-      showToast('대회가 삭제되었습니다.');
-    }
-
-    // ---------- 6. TAB 4: FUEL CALCULATOR (유류비 - 갈때/올때 분리) ----------
-    function getFuelNum(id) {
-      const el = document.getElementById(id);
-      if (!el || el.value === '') return 0;
-      const n = Number(el.value);
-      return isNaN(n) ? 0 : n;
-    }
-
-    function computeDirectionFuel(cars, people, gas, toll, parking, etc) {
-      const perCar = gas + toll + parking + etc;
-      const totalCost = perCar * cars;
-
-      if (cars <= 0 || people <= 0) {
-        return {
-          cars, people, totalCost,
-          isDate: false,
-          rateLabel: '-',
-          driverLabel: '0원',
-          passengerLabel: '0원'
-        };
-      }
-
-      const ratio = people / cars;
-      if (ratio <= 2) {
-        return {
-          cars, people, totalCost,
-          isDate: true,
-          rateLabel: '데이트👀',
-          driverLabel: '데이트👀',
-          passengerLabel: '데이트👀'
-        };
-      }
-
-      const rate = ratio <= 3 ? 0.2 : 0;
-      const rateLabel = rate === 0.2 ? '20%' : '0% (면제)';
-      const driverPer = Math.round((totalCost * rate) / cars);
-      const passengers = people - cars;
-      const passengerPer = passengers > 0 ? Math.round((totalCost * (1 - rate)) / passengers) : 0;
-
-      return {
-        cars, people, totalCost,
-        isDate: false,
-        rateLabel,
-        driverLabel: `${driverPer.toLocaleString()}원`,
-        passengerLabel: `${passengerPer.toLocaleString()}원`
-      };
-    }
-
-    function calculateFuel() {
-      const go = computeDirectionFuel(
-        getFuelNum('fuel-go-cars'),
-        getFuelNum('fuel-go-people'),
-        getFuelNum('fuel-go-gas'),
-        getFuelNum('fuel-go-toll'),
-        getFuelNum('fuel-go-parking'),
-        getFuelNum('fuel-go-etc')
-      );
-
-      const back = computeDirectionFuel(
-        getFuelNum('fuel-back-cars'),
-        getFuelNum('fuel-back-people'),
-        getFuelNum('fuel-back-gas'),
-        getFuelNum('fuel-back-toll'),
-        getFuelNum('fuel-back-parking'),
-        getFuelNum('fuel-back-etc')
-      );
-
-      const roundTotal = go.totalCost + back.totalCost;
-
-      const goRateEl = document.getElementById('res-go-rate');
-      const backRateEl = document.getElementById('res-back-rate');
-      goRateEl.textContent = go.rateLabel;
-      backRateEl.textContent = back.rateLabel;
-      goRateEl.className = `py-3 px-3 sm:px-4 text-right font-display font-extrabold bg-emerald-950/35 border-l border-r border-emerald-500/20 ${go.isDate ? 'text-pink-400' : 'text-zinc-200'}`;
-      backRateEl.className = `py-3 px-3 sm:px-4 text-right font-display font-extrabold bg-sky-950/35 border-l border-sky-500/20 ${back.isDate ? 'text-pink-400' : 'text-zinc-200'}`;
-
-      document.getElementById('res-go-total').textContent = `${go.totalCost.toLocaleString()}원`;
-      document.getElementById('res-back-total').textContent = `${back.totalCost.toLocaleString()}원`;
-
-      const goDrvEl = document.getElementById('res-go-driver');
-      const backDrvEl = document.getElementById('res-back-driver');
-      goDrvEl.textContent = go.driverLabel;
-      backDrvEl.textContent = back.driverLabel;
-      goDrvEl.className = `py-3.5 px-3 sm:px-4 text-right font-display font-black text-base bg-emerald-950/45 border-l border-r border-emerald-500/25 ${go.isDate ? 'text-pink-400' : 'text-amber-300'}`;
-      backDrvEl.className = `py-3.5 px-3 sm:px-4 text-right font-display font-black text-base bg-sky-950/45 border-l border-sky-500/25 ${back.isDate ? 'text-pink-400' : 'text-amber-300'}`;
-
-      const goPasEl = document.getElementById('res-go-passenger');
-      const backPasEl = document.getElementById('res-back-passenger');
-      goPasEl.textContent = go.passengerLabel;
-      backPasEl.textContent = back.passengerLabel;
-      goPasEl.className = `py-4 px-3 sm:px-4 text-right font-display font-black text-base sm:text-xl bg-emerald-950/60 border-l border-r border-emerald-500/35 ${go.isDate ? 'text-pink-400' : 'text-trtr-neon'}`;
-      backPasEl.className = `py-4 px-3 sm:px-4 text-right font-display font-black text-base sm:text-xl bg-sky-950/60 border-l border-sky-500/35 ${back.isDate ? 'text-pink-400' : 'text-sky-300'}`;
-
-      document.getElementById('card-go-rate').textContent = `부담률 ${go.rateLabel}`;
-      document.getElementById('card-go-driver').textContent = go.driverLabel;
-      document.getElementById('card-go-driver').className = `font-display font-bold ${go.isDate ? 'text-pink-400' : 'text-amber-300'}`;
-      document.getElementById('card-go-passenger').textContent = go.passengerLabel;
-      document.getElementById('card-go-passenger').className = `font-display font-black text-base sm:text-lg ${go.isDate ? 'text-pink-400' : 'text-trtr-neon'}`;
-
-      document.getElementById('card-back-rate').textContent = `부담률 ${back.rateLabel}`;
-      document.getElementById('card-back-driver').textContent = back.driverLabel;
-      document.getElementById('card-back-driver').className = `font-display font-bold ${back.isDate ? 'text-pink-400' : 'text-amber-300'}`;
-      document.getElementById('card-back-passenger').textContent = back.passengerLabel;
-      document.getElementById('card-back-passenger').className = `font-display font-black text-base sm:text-lg ${back.isDate ? 'text-pink-400' : 'text-sky-300'}`;
-
-      const badge12k = document.getElementById('fuel-12k-badge');
-      const alertNote = document.getElementById('fuel-alert-note');
-      if (go.cars > 0 && roundTotal > 0) {
-        const perCarRound = roundTotal / go.cars;
-        if (perCarRound <= 12000) {
-          badge12k.textContent = `12,000원 기준: 미만 (대당 ${Math.round(perCarRound).toLocaleString()}원)`;
-          badge12k.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
-          alertNote.innerHTML = `<span class="text-amber-300 font-semibold">⚠ 대당 합계 ${Math.round(perCarRound).toLocaleString()}원 (12,000원 이하 미만)</span>`;
-        } else {
-          badge12k.textContent = `12,000원 기준: 이상 (청구대상)`;
-          badge12k.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-trtr-neonDim text-trtr-neon border border-trtr-neon/35';
-          alertNote.innerHTML = `<span class="text-trtr-neon font-semibold">✓ 대당 합계 ${Math.round(perCarRound).toLocaleString()}원 (12,000원 초과 청구대상)</span>`;
-        }
-      } else {
-        badge12k.textContent = '12,000원 기준: 대기';
-        badge12k.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 border border-zinc-700';
-        alertNote.textContent = '* 한 대당 왕복 비용이 12,000원 초과 시 청구 대상입니다.';
-      }
-
-      return { go, back };
-    }
-
-    function resetFuelCalculator() {
-      [
-        'fuel-go-cars', 'fuel-back-cars',
-        'fuel-go-people', 'fuel-back-people',
-        'fuel-go-gas', 'fuel-back-gas',
-        'fuel-go-toll', 'fuel-back-toll',
-        'fuel-go-parking', 'fuel-back-parking',
-        'fuel-go-etc', 'fuel-back-etc'
-      ].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = '';
-      });
-      calculateFuel();
-      showToast('유류비 계산기가 초기화되었습니다.');
-    }
-
-    function loadFuelSample() {
-      document.getElementById('fuel-go-cars').value = 2;
-      document.getElementById('fuel-back-cars').value = 2;
-      document.getElementById('fuel-go-people').value = 7;
-      document.getElementById('fuel-back-people').value = 6;
-      document.getElementById('fuel-go-gas').value = 25000;
-      document.getElementById('fuel-back-gas').value = 25000;
-      document.getElementById('fuel-go-toll').value = 6400;
-      document.getElementById('fuel-back-toll').value = 6400;
-      document.getElementById('fuel-go-parking').value = 5000;
-      document.getElementById('fuel-back-parking').value = 0;
-      document.getElementById('fuel-go-etc').value = 0;
-      document.getElementById('fuel-back-etc').value = 0;
-      calculateFuel();
-      showToast('유류비 예시 데이터가 입력되었습니다.');
-    }
-
-    function copyFuelResult() {
-      const { go, back } = calculateFuel();
-      if (go.isDate || back.isDate) {
-        showToast('데이트👀 판명 항목이 있어 개별 정산 안내가 필요합니다.');
-        return;
-      }
-
-      const text = [
-        `[TRTR RUNNING CREW 유류비 정산 안내]`,
-        ``,
-        `▶ 갈때 정산 (차량 ${go.cars}대 / 총 ${go.people}명 / 부담률 ${go.rateLabel})`,
-        `• 편도 총비용: ${go.totalCost.toLocaleString()}원`,
-        `• 운전자 인당: ${go.driverLabel}`,
-        `• 탑승자 인당: ${go.passengerLabel}`,
-        ``,
-        `▶ 올때 정산 (차량 ${back.cars}대 / 총 ${back.people}명 / 부담률 ${back.rateLabel})`,
-        `• 편도 총비용: ${back.totalCost.toLocaleString()}원`,
-        `• 운전자 인당: ${back.driverLabel}`,
-        `• 탑승자 인당: ${back.passengerLabel}`
-      ].join('\n');
-
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-
-      showToast('갈때·올때 분리된 정산 내역이 복사되었습니다!');
-    }
-
-    // ---------- 7. TAB 5: STATS (통계) ----------
-    function setStatsPeriod(period) {
-      statsPeriod = period;
-      ['all', 'year', 'month'].forEach(p => {
-        const btn = document.getElementById(`stats-period-${p}`);
-        if (!btn) return;
-        if (p === period) {
-          btn.classList.add('tab-active');
-          btn.classList.remove('text-zinc-400', 'hover:text-white');
-        } else {
-          btn.classList.remove('tab-active');
-          btn.classList.add('text-zinc-400', 'hover:text-white');
-        }
-      });
-      document.getElementById('stats-year-select').classList.toggle('hidden', period !== 'year');
-      document.getElementById('stats-month-select').classList.toggle('hidden', period !== 'month');
-      renderStats();
-    }
-
-    function matchStatsPeriod(dtStr) {
-      if (!dtStr || statsPeriod === 'all') return true;
-      if (statsPeriod === 'year') {
-        const y = document.getElementById('stats-year-select').value;
-        return dtStr.startsWith(y);
-      }
-      if (statsPeriod === 'month') {
-        const ym = document.getElementById('stats-month-select').value;
-        return dtStr.startsWith(ym);
-      }
-      return true;
-    }
-
-    function sortRanking(key) {
-      if (rankingSortKey === key) {
-        rankingSortAsc = !rankingSortAsc;
-      } else {
-        rankingSortKey = key;
-        rankingSortAsc = false;
-      }
-      renderStats();
-    }
-
-    function renderStats() {
-      const filteredEvents = appData.events.filter(ev => matchStatsPeriod(ev.datetime));
-      const filteredRaces = appData.races.filter(rc => matchStatsPeriod(rc.datetime));
-
-      const activeMembers = appData.members.filter(m => ['운영진', '정회원'].includes(m.role));
-      const dormantCount = appData.members.filter(m => m.role === '휴면').length;
-      const inactiveCount = appData.members.filter(m => ['탈퇴', '강퇴'].includes(m.role)).length;
-      const staffCount = activeMembers.filter(m => m.role === '운영진').length;
-      const regularMemberCount = activeMembers.filter(m => m.role === '정회원').length;
-      const regularEventsCount = filteredEvents.filter(ev => ev.type === '정기런').length;
-      const bungEventsCount = filteredEvents.filter(ev => ev.type === '벙').length;
-
-      document.getElementById('stats-kpi-grid').innerHTML = `
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
-          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
-            <span>전체 회원수</span>
-            <i data-lucide="users" class="w-4 h-4 text-trtr-neon"></i>
-          </div>
-          <div class="text-2xl sm:text-3xl font-display font-black text-white">${activeMembers.length}<span class="text-xs font-normal text-zinc-400 ml-1">명</span></div>
-          <div class="text-[11px] text-zinc-500 mt-1">운영진 ${staffCount} · 정회원 ${regularMemberCount} (휴면 ${dormantCount} · 비활동 ${inactiveCount})</div>
-        </div>
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
-          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
-            <span>정기런 횟수</span>
-            <i data-lucide="calendar-check" class="w-4 h-4 text-trtr-neon"></i>
-          </div>
-          <div class="text-2xl sm:text-3xl font-display font-black text-trtr-neon">${regularEventsCount}<span class="text-xs font-normal text-zinc-400 ml-1">회</span></div>
-          <div class="text-[11px] text-zinc-500 mt-1">선택 기간 기준</div>
-        </div>
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
-          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
-            <span>벙 횟수</span>
-            <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i>
-          </div>
-          <div class="text-2xl sm:text-3xl font-display font-black text-white">${bungEventsCount}<span class="text-xs font-normal text-zinc-400 ml-1">회</span></div>
-          <div class="text-[11px] text-zinc-500 mt-1">자율 벙 모임</div>
-        </div>
-        <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4">
-          <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
-            <span>대회 횟수</span>
-            <i data-lucide="trophy" class="w-4 h-4 text-sky-400"></i>
-          </div>
-          <div class="text-2xl sm:text-3xl font-display font-black text-white">${filteredRaces.length}<span class="text-xs font-normal text-zinc-400 ml-1">회</span></div>
-          <div class="text-[11px] text-zinc-500 mt-1">출전 및 응원 포함</div>
-        </div>
-      `;
-
-      const includeInactive = document.getElementById('stats-include-inactive')?.checked || false;
-      const targetMembers = includeInactive ? appData.members : activeMembers;
-
-      const rows = targetMembers.map(member => {
-        let regular = 0;
-        let bungJoin = 0;
-        let bungHost = 0;
-        let raceRun = 0;
-        let raceCheer = 0;
-
-        filteredEvents.forEach(ev => {
-          if (ev.type === '정기런' && (ev.participants || []).includes(member.id)) regular++;
-          if (ev.type === '벙') {
-            if ((ev.participants || []).includes(member.id)) bungJoin++;
-            if (ev.hostId === member.id) bungHost++;
-          }
-        });
-
-        filteredRaces.forEach(rc => {
-          const entry = (rc.participants || []).find(p => p.memberId === member.id);
-          if (entry) {
-            if (entry.course === '응원') raceCheer++;
-            else raceRun++;
-          }
-        });
-
-        const total = regular + bungJoin + bungHost + raceRun + raceCheer;
-        return { member, regular, bungJoin, bungHost, raceRun, raceCheer, total };
-      });
-
-      rows.sort((a, b) => {
-        const diff = a[rankingSortKey] - b[rankingSortKey];
-        if (diff !== 0) return rankingSortAsc ? diff : -diff;
-        return a.member.name.localeCompare(b.member.name, 'ko');
-      });
-
-      const tbody = document.getElementById('ranking-tbody');
-      if (!tbody) return;
-
-      if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-zinc-500 text-xs sm:text-sm">표시할 회원 통계가 없습니다.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = rows.map((row, idx) => {
-        const rankHtml = idx === 0
-          ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-trtr-neon text-black font-display font-black text-[10px] sm:text-xs">1</span>`
-          : idx === 1
-          ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-zinc-200 text-black font-display font-bold text-[10px] sm:text-xs">2</span>`
-          : idx === 2
-          ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-600/80 text-white font-display font-bold text-[10px] sm:text-xs">3</span>`
-          : `<span class="text-zinc-500 font-display font-semibold">${idx + 1}</span>`;
-
-        return `
-          <tr class="hover:bg-zinc-900/60 transition whitespace-nowrap">
-            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center">${rankHtml}</td>
-            <td class="py-2.5 sm:py-3 px-1 sm:px-4 truncate">
-              <div class="flex items-center gap-1 sm:gap-2">
-                <span class="font-bold text-white truncate">${row.member.name}</span>
-                <span class="hidden sm:inline-block">${getRoleBadgeHtml(row.member.role)}</span>
-              </div>
-            </td>
-            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-zinc-200">${row.regular}</td>
-            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-zinc-200">${row.bungJoin}</td>
-            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-amber-300">${row.bungHost}</td>
-            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-sky-300">${row.raceRun}</td>
-            <td class="py-2.5 sm:py-3 px-0.5 sm:px-3 text-center font-display font-semibold text-pink-300">${row.raceCheer}</td>
-            <td class="py-2.5 sm:py-3 px-1 sm:px-4 text-center font-display font-black text-trtr-neon">${row.total}</td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    // ---------- 8. TAB 6: EXCEL SPREADSHEET ENGINE ----------
     function colIndexToLetter(idx) {
       let s = '';
       let n = idx + 1;
@@ -2869,7 +1483,8 @@
     }
 
     function parseCellRef(refStr) {
-      const m = /^([A-Za-z]+)([0-9]+)$/.exec(refStr.trim());
+      const cleaned = refStr.replace(/\$/g, '').trim();
+      const m = /^([A-Za-z]+)([0-9]+)$/.exec(cleaned);
       if (!m) return null;
       return { r: parseInt(m[2], 10) - 1, c: letterToColIndex(m[1]) };
     }
@@ -2951,7 +1566,7 @@
         });
 
         expr = expr.replace(/\bIF\s*\(([^,()]+),([^,()]+),([^()]+)\)/gi, (_, cond, tVal, fVal) => {
-          const resolvedCond = cond.replace(/\b([A-Za-z]+[0-9]+)\b/g, (m) => {
+          const resolvedCond = cond.replace(/(\$?[A-Za-z]+\$?[0-9]+)/g, (m) => {
             const ref = parseCellRef(m);
             if (!ref) return m;
             const v = evaluateCellValue(sheet, ref.r, ref.c, nextVisited);
@@ -2962,7 +1577,7 @@
           return ok ? tVal.trim() : fVal.trim();
         });
 
-        expr = expr.replace(/\b([A-Za-z]+[0-9]+)\b/g, (m) => {
+        expr = expr.replace(/(\$?[A-Za-z]+\$?[0-9]+)/g, (m) => {
           const ref = parseCellRef(m);
           if (!ref) return m;
           const v = evaluateCellValue(sheet, ref.r, ref.c, nextVisited);
@@ -2994,11 +1609,39 @@
       return String(val);
     }
 
-    function selectExcelCell(r, c, startEdit = false) {
+    function onExcelCellMouseDown(event, r, c) {
+      if (event.button !== 0) return;
       if (editingCell && (editingCell.r !== r || editingCell.c !== c)) {
         commitInlineCellEdit();
       }
       selectedCell = { r, c };
+      if (!event.shiftKey) {
+        selectionAnchor = { r, c };
+      }
+      isDraggingExcel = true;
+      renderExcel();
+    }
+
+    function onExcelCellMouseEnter(r, c) {
+      if (!isDraggingExcel) return;
+      if (selectedCell.r !== r || selectedCell.c !== c) {
+        selectedCell = { r, c };
+        renderExcel();
+      }
+    }
+
+    window.addEventListener('mouseup', () => {
+      isDraggingExcel = false;
+    });
+
+    function selectExcelCell(r, c, startEdit = false, extendShift = false) {
+      if (editingCell && (editingCell.r !== r || editingCell.c !== c)) {
+        commitInlineCellEdit();
+      }
+      selectedCell = { r, c };
+      if (!extendShift) {
+        selectionAnchor = { r, c };
+      }
       if (startEdit) {
         editingCell = { r, c };
       }
@@ -3045,33 +1688,233 @@
         e.preventDefault();
         const sheet = getCurrentSheet();
         const nextR = Math.min(sheet.rows - 1, selectedCell.r + 1);
-        selectExcelCell(nextR, selectedCell.c, false);
+        selectExcelCell(nextR, selectedCell.c, false, false);
       }
     }
 
+    function copySelectedExcelRange() {
+      const sheet = getCurrentSheet();
+      const { r1, r2, c1, c2 } = getSelectionBounds(sheet);
+      const matrix = [];
+      const tsvLines = [];
+
+      for (let r = r1; r <= r2; r++) {
+        const rowArr = [];
+        const tsvRow = [];
+        for (let c = c1; c <= c2; c++) {
+          const src = sheet.cells[`${r},${c}`] || { v: '' };
+          rowArr.push({
+            v: src.v ?? '',
+            bold: !!src.bold,
+            align: src.align || '',
+            bg: src.bg || '',
+            comma: !!src.comma,
+            _srcR: r,
+            _srcC: c
+          });
+          const disp = evaluateCellValue(sheet, r, c);
+          tsvRow.push(String(disp === undefined || disp === null ? '' : disp).replace(/\t|\r?\n/g, ' '));
+        }
+        matrix.push(rowArr);
+        tsvLines.push(tsvRow.join('\t'));
+      }
+
+      internalClipboardMatrix = matrix;
+      const tsvText = tsvLines.join('\n');
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tsvText).catch(() => {});
+      }
+      const cellCount = (r2 - r1 + 1) * (c2 - c1 + 1);
+      showToast(`${formatRangeRef({ r1, r2, c1, c2 })} (${cellCount}셀) 복사 완료`);
+    }
+
+    function applyMatrixToSheet(matrix, tsvFallbackText = '') {
+      const sheet = getCurrentSheet();
+      let gridToPaste = matrix;
+
+      if (!gridToPaste && tsvFallbackText) {
+        const rowsRaw = tsvFallbackText.replace(/\r\n/g, '\n').split('\n');
+        if (rowsRaw.length > 1 && rowsRaw[rowsRaw.length - 1] === '') {
+          rowsRaw.pop();
+        }
+        gridToPaste = rowsRaw.map(line =>
+          line.split('\t').map(val => ({ v: val }))
+        );
+      }
+
+      if (!gridToPaste || gridToPaste.length === 0) return;
+
+      const neededRows = selectedCell.r + gridToPaste.length;
+      const neededCols = selectedCell.c + Math.max(...gridToPaste.map(r => r.length));
+      if (sheet.rows < neededRows) sheet.rows = neededRows + 2;
+      if (sheet.cols < neededCols) sheet.cols = neededCols + 2;
+
+      for (let i = 0; i < gridToPaste.length; i++) {
+        for (let j = 0; j < gridToPaste[i].length; j++) {
+          const targetR = selectedCell.r + i;
+          const targetC = selectedCell.c + j;
+          const item = gridToPaste[i][j];
+          const deltaR = (typeof item._srcR === 'number') ? (targetR - item._srcR) : 0;
+          const deltaC = (typeof item._srcC === 'number') ? (targetC - item._srcC) : 0;
+          const nextVal = shiftFormulaRefs(item.v ?? '', deltaR, deltaC);
+
+          const prev = sheet.cells[`${targetR},${targetC}`] || {};
+          sheet.cells[`${targetR},${targetC}`] = {
+            ...prev,
+            v: nextVal,
+            bold: item.bold !== undefined ? item.bold : prev.bold,
+            align: item.align || prev.align,
+            bg: item.bg !== undefined ? item.bg : prev.bg,
+            comma: item.comma !== undefined ? item.comma : prev.comma
+          };
+        }
+      }
+
+      selectionAnchor = { r: selectedCell.r, c: selectedCell.c };
+      selectedCell = {
+        r: Math.min(sheet.rows - 1, selectedCell.r + gridToPaste.length - 1),
+        c: Math.min(sheet.cols - 1, selectedCell.c + Math.max(...gridToPaste.map(r => r.length)) - 1)
+      };
+
+      saveData();
+      renderExcel();
+      showToast('선택 위치에 붙여넣기가 완료되었습니다.');
+    }
+
+    function pasteToSelectedExcelRange() {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(txt => {
+          if (txt && txt.trim() !== '') {
+            applyMatrixToSheet(null, txt);
+          } else if (internalClipboardMatrix) {
+            applyMatrixToSheet(internalClipboardMatrix, '');
+          } else {
+            showToast('붙여넣을 복사 내용이 없습니다.');
+          }
+        }).catch(() => {
+          if (internalClipboardMatrix) {
+            applyMatrixToSheet(internalClipboardMatrix, '');
+          } else {
+            showToast('클립보드 권한을 확인하거나 Ctrl+V를 사용해 주세요.');
+          }
+        });
+      } else if (internalClipboardMatrix) {
+        applyMatrixToSheet(internalClipboardMatrix, '');
+      }
+    }
+
+    function clearSelectedExcelRange() {
+      const sheet = getCurrentSheet();
+      const { r1, r2, c1, c2 } = getSelectionBounds(sheet);
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          const key = `${r},${c}`;
+          if (sheet.cells[key]) {
+            sheet.cells[key].v = '';
+          }
+        }
+      }
+      saveData();
+      renderExcel();
+      showToast(`${formatRangeRef({ r1, r2, c1, c2 })} 영역을 비웠습니다.`);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (activeTab !== 'excel') return;
+      const activeTag = document.activeElement?.tagName;
+      if (editingCell || activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+        return;
+      }
+      const sheet = getCurrentSheet();
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        copySelectedExcelRange();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        if (internalClipboardMatrix) {
+          e.preventDefault();
+          applyMatrixToSheet(internalClipboardMatrix, '');
+        }
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        clearSelectedExcelRange();
+        return;
+      }
+
+      const arrows = {
+        ArrowUp: [-1, 0],
+        ArrowDown: [1, 0],
+        ArrowLeft: [0, -1],
+        ArrowRight: [0, 1]
+      };
+      if (arrows[e.key]) {
+        e.preventDefault();
+        const [dr, dc] = arrows[e.key];
+        const nr = Math.max(0, Math.min(sheet.rows - 1, selectedCell.r + dr));
+        const nc = Math.max(0, Math.min(sheet.cols - 1, selectedCell.c + dc));
+        selectExcelCell(nr, nc, false, e.shiftKey);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        selectExcelCell(selectedCell.r, selectedCell.c, true, false);
+      }
+    });
+
+    window.addEventListener('paste', (e) => {
+      if (activeTab !== 'excel') return;
+      const activeTag = document.activeElement?.tagName;
+      if (editingCell || activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+      const clipText = e.clipboardData?.getData('text/plain');
+      if (clipText) {
+        e.preventDefault();
+        applyMatrixToSheet(null, clipText);
+      }
+    });
+
     function toggleCellStyle(prop) {
       const sheet = getCurrentSheet();
-      const key = `${selectedCell.r},${selectedCell.c}`;
-      if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
-      sheet.cells[key][prop] = !sheet.cells[key][prop];
+      const { r1, r2, c1, c2 } = getSelectionBounds(sheet);
+      const anchorCell = sheet.cells[`${selectedCell.r},${selectedCell.c}`] || {};
+      const nextVal = !anchorCell[prop];
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          const key = `${r},${c}`;
+          if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
+          sheet.cells[key][prop] = nextVal;
+        }
+      }
       saveData();
       renderExcel();
     }
 
     function setCellAlign(align) {
       const sheet = getCurrentSheet();
-      const key = `${selectedCell.r},${selectedCell.c}`;
-      if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
-      sheet.cells[key].align = align;
+      const { r1, r2, c1, c2 } = getSelectionBounds(sheet);
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          const key = `${r},${c}`;
+          if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
+          sheet.cells[key].align = align;
+        }
+      }
       saveData();
       renderExcel();
     }
 
     function setCellBg(bg) {
       const sheet = getCurrentSheet();
-      const key = `${selectedCell.r},${selectedCell.c}`;
-      if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
-      sheet.cells[key].bg = bg;
+      const { r1, r2, c1, c2 } = getSelectionBounds(sheet);
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          const key = `${r},${c}`;
+          if (!sheet.cells[key]) sheet.cells[key] = { v: '' };
+          sheet.cells[key].bg = bg;
+        }
+      }
       saveData();
       renderExcel();
     }
@@ -3097,6 +1940,7 @@
       sheet.cells = newCells;
       sheet.rows -= 1;
       selectedCell.r = Math.max(0, Math.min(sheet.rows - 1, targetR));
+      selectionAnchor = { ...selectedCell };
       saveData();
       renderExcel();
       showToast(`${targetR + 1}행이 삭제되었습니다.`);
@@ -3123,6 +1967,7 @@
       sheet.cells = newCells;
       sheet.cols -= 1;
       selectedCell.c = Math.max(0, Math.min(sheet.cols - 1, targetC));
+      selectionAnchor = { ...selectedCell };
       saveData();
       renderExcel();
       showToast(`${colIndexToLetter(targetC)}열이 삭제되었습니다.`);
@@ -3132,6 +1977,7 @@
       commitInlineCellEdit();
       activeSheetIdx = idx;
       selectedCell = { r: 0, c: 0 };
+      selectionAnchor = { r: 0, c: 0 };
       renderExcel();
     }
 
@@ -3145,6 +1991,7 @@
       });
       activeSheetIdx = appData.sheets.length - 1;
       selectedCell = { r: 0, c: 0 };
+      selectionAnchor = { r: 0, c: 0 };
       saveData();
       renderExcel();
       showToast(`새 시트(시트${num})가 추가되었습니다.`);
@@ -3172,6 +2019,7 @@
       appData.sheets.splice(activeSheetIdx, 1);
       activeSheetIdx = Math.max(0, activeSheetIdx - 1);
       selectedCell = { r: 0, c: 0 };
+      selectionAnchor = { r: 0, c: 0 };
       saveData();
       renderExcel();
       showToast(`'${removed}' 시트가 삭제되었습니다.`);
@@ -3309,6 +2157,7 @@
             appData.sheets = importedSheets;
             activeSheetIdx = 0;
             selectedCell = { r: 0, c: 0 };
+            selectionAnchor = { r: 0, c: 0 };
             saveData();
             renderExcel();
             showToast(`'${file.name}' 파일(${importedSheets.length}개 시트)을 불러왔습니다.`);
@@ -3352,29 +2201,38 @@
       const tabsEl = document.getElementById('excel-sheet-tabs');
       if (!table || !tabsEl) return;
 
+      const { r1, r2, c1, c2 } = getSelectionBounds(sheet);
       const cellRef = `${colIndexToLetter(selectedCell.c)}${selectedCell.r + 1}`;
+      const rangeText = formatRangeRef({ r1, r2, c1, c2 });
       document.getElementById('excel-active-cell-ref').textContent = cellRef;
+      const badgeEl = document.getElementById('excel-selection-badge');
+      if (badgeEl) {
+        const cnt = (r2 - r1 + 1) * (c2 - c1 + 1);
+        badgeEl.textContent = cnt > 1 ? `${rangeText} (${cnt}셀)` : rangeText;
+      }
+
       const curCellObj = sheet.cells[`${selectedCell.r},${selectedCell.c}`];
       document.getElementById('excel-formula-input').value = curCellObj?.v || '';
 
       let theadHtml = `<thead><tr class="bg-zinc-900 border-b border-zinc-800 sticky top-0 z-20">
         <th class="w-10 min-w-[40px] py-2 px-1 text-center font-display font-bold text-zinc-500 bg-zinc-950 border-r border-zinc-800 sticky left-0 z-30">#</th>`;
       for (let c = 0; c < sheet.cols; c++) {
-        const isColSel = c === selectedCell.c;
+        const isColSel = c >= c1 && c <= c2;
         theadHtml += `<th class="min-w-[105px] py-2 px-2 text-center font-display font-bold border-r border-zinc-800 ${isColSel ? 'bg-trtr-neonDim text-trtr-neon' : 'text-zinc-400'}">${colIndexToLetter(c)}</th>`;
       }
       theadHtml += `</tr></thead>`;
 
       let tbodyHtml = `<tbody class="divide-y divide-zinc-800/80">`;
       for (let r = 0; r < sheet.rows; r++) {
-        const isRowSel = r === selectedCell.r;
+        const isRowSel = r >= r1 && r <= r2;
         tbodyHtml += `<tr>
           <td class="py-1.5 px-1 text-center font-display font-bold border-r border-zinc-800 sticky left-0 z-10 ${isRowSel ? 'bg-trtr-neonDim text-trtr-neon' : 'bg-zinc-900 text-zinc-500'}">${r + 1}</td>`;
 
         for (let c = 0; c < sheet.cols; c++) {
           const key = `${r},${c}`;
           const cell = sheet.cells[key] || {};
-          const isSelected = r === selectedCell.r && c === selectedCell.c;
+          const isActiveCell = r === selectedCell.r && c === selectedCell.c;
+          const isInRange = r >= r1 && r <= r2 && c >= c1 && c <= c2;
           const isEditing = editingCell && editingCell.r === r && editingCell.c === c;
 
           const bgMap = {
@@ -3382,10 +2240,12 @@
             yellow: 'bg-amber-400/15',
             red: 'bg-rose-500/20'
           };
-          const bgClass = bgMap[cell.bg] || 'bg-zinc-950';
+          const bgClass = bgMap[cell.bg] || (isInRange ? 'bg-trtr-neon/10' : 'bg-zinc-950');
           const alignClass = cell.align === 'center' ? 'text-center' : (cell.align === 'right' ? 'text-right' : 'text-left');
           const boldClass = cell.bold ? 'font-extrabold text-white' : 'text-zinc-200';
-          const ringClass = isSelected ? 'ring-2 ring-inset ring-trtr-neon z-10' : '';
+          const ringClass = isActiveCell
+            ? 'ring-2 ring-inset ring-trtr-neon z-10'
+            : (isInRange ? 'outline outline-1 -outline-offset-1 outline-trtr-neon/60' : '');
 
           if (isEditing) {
             tbodyHtml += `
@@ -3396,7 +2256,7 @@
                   value="${String(cell.v || '').replace(/"/g, '&quot;')}"
                   oninput="setCellRawValue(${r}, ${c}, this.value, false)"
                   onblur="commitInlineCellEdit(); renderExcel();"
-                  onkeydown="if(event.key==='Enter'){event.preventDefault();commitInlineCellEdit();selectExcelCell(Math.min(${sheet.rows - 1},${r + 1}),${c},false);}else if(event.key==='Escape'){editingCell=null;renderExcel();}"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();commitInlineCellEdit();selectExcelCell(Math.min(${sheet.rows - 1},${r + 1}),${c},false,false);}else if(event.key==='Escape'){editingCell=null;renderExcel();}"
                   class="w-full h-full px-2 py-1.5 bg-zinc-900 text-white font-mono text-xs focus:outline-none"
                 />
               </td>
@@ -3406,8 +2266,9 @@
             const isFormula = String(cell.v || '').startsWith('=');
             tbodyHtml += `
               <td
-                onclick="selectExcelCell(${r}, ${c}, false)"
-                ondblclick="selectExcelCell(${r}, ${c}, true)"
+                onmousedown="onExcelCellMouseDown(event, ${r}, ${c})"
+                onmouseenter="onExcelCellMouseEnter(${r}, ${c})"
+                ondblclick="selectExcelCell(${r}, ${c}, true, false)"
                 class="px-2 py-1.5 border-r border-zinc-800 cursor-cell truncate max-w-[180px] ${bgClass} ${alignClass} ${boldClass} ${ringClass}"
               >
                 <span id="cell-disp-${r}-${c}" class="${isFormula ? 'text-trtr-neon' : ''}">${displayVal}</span>
@@ -3432,6 +2293,7 @@
           </button>
         `;
       }).join('');
+      if (window.lucide) lucide.createIcons();
     }
 
     // ---------- 9. BOOTSTRAP ON LOAD ----------
