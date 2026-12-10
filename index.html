@@ -2296,6 +2296,1171 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    // ---------- 2. STORAGE & FIREBASE REALTIME SYNC ----------
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            members: Array.isArray(parsed.members) ? parsed.members : JSON.parse(JSON.stringify(INITIAL_DATA.members)),
+            events: Array.isArray(parsed.events) ? parsed.events : JSON.parse(JSON.stringify(INITIAL_DATA.events)),
+            races: Array.isArray(parsed.races) ? parsed.races : JSON.parse(JSON.stringify(INITIAL_DATA.races)),
+            sheets: Array.isArray(parsed.sheets) ? parsed.sheets : null,
+            firebaseConfig: parsed.firebaseConfig || null
+          };
+        }
+      } catch (e) {
+        console.warn('localStorage load error:', e);
+      }
+      return JSON.parse(JSON.stringify(INITIAL_DATA));
+    }
+
+    function saveData(skipCloud = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {
+        console.warn('localStorage save error:', e);
+      }
+      if (!skipCloud && trtrDbRef && !isRemoteSyncing) {
+        const payload = {
+          members: appData.members || [],
+          events: appData.events || [],
+          races: appData.races || [],
+          sheets: appData.sheets || createDefaultSheets(),
+          updatedAt: Date.now()
+        };
+        trtrDbRef.set(payload).catch(err => {
+          console.warn('Firebase write error:', err);
+        });
+      }
+    }
+
+    function updateFirebaseStatusUI(connected, labelText) {
+      firebaseConnected = connected;
+      const dot = document.getElementById('firebase-dot');
+      const label = document.getElementById('firebase-status-label');
+      if (dot) {
+        dot.className = connected
+          ? 'w-2 h-2 rounded-full bg-trtr-neon animate-pulse'
+          : 'w-2 h-2 rounded-full bg-amber-400';
+      }
+      if (label) {
+        label.textContent = labelText || (connected ? 'Firebase 실시간 동기화' : '로컬 저장 활성');
+      }
+    }
+
+    function initFirebaseRealtimeSync() {
+      const cfg = appData.firebaseConfig || DEFAULT_FIREBASE_CONFIG;
+      if (!cfg || !window.firebase) {
+        updateFirebaseStatusUI(false, '로컬 저장 활성');
+        return;
+      }
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(cfg);
+        }
+        trtrDbRef = firebase.database().ref('trtr_crew_data');
+        trtrDbRef.on('value', (snapshot) => {
+          const val = snapshot.val();
+          updateFirebaseStatusUI(true, 'Firebase 실시간 동기화');
+          if (!val) {
+            saveData(false);
+            return;
+          }
+          isRemoteSyncing = true;
+          try {
+            if (Array.isArray(val.members)) appData.members = val.members;
+            if (Array.isArray(val.events)) appData.events = val.events;
+            if (Array.isArray(val.races)) appData.races = val.races;
+            if (Array.isArray(val.sheets) && val.sheets.length > 0) appData.sheets = val.sheets;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            renderCurrentTab();
+          } finally {
+            isRemoteSyncing = false;
+          }
+        }, (err) => {
+          console.warn('Firebase listener error:', err);
+          updateFirebaseStatusUI(false, '로컬 저장 모드');
+        });
+      } catch (e) {
+        console.warn('Firebase init failed:', e);
+        updateFirebaseStatusUI(false, '로컬 저장 활성');
+      }
+    }
+
+    function openFirebaseModal() {
+      const cfg = appData.firebaseConfig || DEFAULT_FIREBASE_CONFIG;
+      document.getElementById('fb-project-id').value = cfg.projectId || '';
+      document.getElementById('fb-config-json').value = JSON.stringify(cfg, null, 2);
+      document.getElementById('firebase-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveFirebaseConfig() {
+      const rawJson = document.getElementById('fb-config-json').value.trim();
+      const projId = document.getElementById('fb-project-id').value.trim();
+      try {
+        let parsed = rawJson ? JSON.parse(rawJson) : { ...DEFAULT_FIREBASE_CONFIG };
+        if (projId) parsed.projectId = projId;
+        appData.firebaseConfig = parsed;
+        saveData(true);
+        closeModal('firebase-modal');
+        showToast('Firebase 설정이 저장되었습니다. 새로고침 후 적용됩니다.');
+      } catch (e) {
+        showToast('JSON 형식이 올바르지 않습니다.');
+      }
+    }
+
+    function clearFirebaseConfig() {
+      appData.firebaseConfig = null;
+      if (trtrDbRef) {
+        trtrDbRef.off();
+        trtrDbRef = null;
+      }
+      saveData(true);
+      updateFirebaseStatusUI(false, '로컬 전용 모드');
+      closeModal('firebase-modal');
+      showToast('로컬 전용 저장 모드로 전환되었습니다.');
+    }
+
+    function resetAllData() {
+      if (!confirm('모든 데이터를 초기 샘플 데이터로 복원하시겠습니까?')) return;
+      appData = JSON.parse(JSON.stringify(INITIAL_DATA));
+      appData.sheets = createDefaultSheets();
+      activeSheetIdx = 0;
+      selectedCell = { r: 0, c: 0 };
+      selectionAnchor = { r: 0, c: 0 };
+      saveData();
+      renderCurrentTab();
+      showToast('초기 샘플 데이터로 복원되었습니다.');
+    }
+
+    // ---------- 3. COMMON UI HELPERS & NAVIGATION ----------
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-msg');
+      if (!el || !msgEl) return;
+      msgEl.textContent = msg;
+      el.classList.remove('translate-y-24', 'opacity-0');
+      el.classList.add('translate-y-0', 'opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('translate-y-24', 'opacity-0');
+        el.classList.remove('translate-y-0', 'opacity-100');
+      }, 2400);
+    }
+
+    function closeModal(modalId) {
+      const el = document.getElementById(modalId);
+      if (el) el.classList.add('hidden');
+    }
+
+    function formatDateTime(dtStr) {
+      if (!dtStr) return '-';
+      const d = new Date(dtStr);
+      if (isNaN(d.getTime())) return dtStr.replace('T', ' ');
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const days = ['일', '월', '화', '수', '목', '금', '토'];
+      return `${yyyy}.${mm}.${dd}(${days[d.getDay()]}) ${hh}:${mi}`;
+    }
+
+    function getMemberById(id) {
+      return (appData.members || []).find(m => m.id === id) || null;
+    }
+
+    function renderCurrentTab() {
+      if (activeTab === 'members') renderMembers();
+      else if (activeTab === 'events') renderEvents();
+      else if (activeTab === 'races') renderRaces();
+      else if (activeTab === 'fuel') calculateFuel();
+      else if (activeTab === 'stats') renderStats();
+      else if (activeTab === 'excel') renderExcel();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-zinc-400');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('text-zinc-400');
+        }
+      });
+
+      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('text-trtr-neon', 'font-extrabold', 'bg-trtr-neonDim');
+          btn.classList.remove('text-zinc-400', 'font-medium');
+        } else {
+          btn.classList.remove('text-trtr-neon', 'font-extrabold', 'bg-trtr-neonDim');
+          btn.classList.add('text-zinc-400', 'font-medium');
+        }
+      });
+
+      renderCurrentTab();
+    }
+
+    // ---------- 4. 명부 (MEMBERS) ----------
+    function sortMembers(key) {
+      if (memberSortKey === key) {
+        memberSortAsc = !memberSortAsc;
+      } else {
+        memberSortKey = key;
+        memberSortAsc = true;
+      }
+      document.querySelectorAll('.member-sort-ind').forEach(el => {
+        if (el.dataset.key === key) {
+          el.textContent = memberSortAsc ? '↑' : '↓';
+          el.className = 'member-sort-ind text-trtr-neon font-bold';
+        } else {
+          el.textContent = '↕';
+          el.className = 'member-sort-ind text-zinc-600';
+        }
+      });
+      renderMembers();
+    }
+
+    function toggleMemberDues(id) {
+      const m = getMemberById(id);
+      if (!m) return;
+      if (m.role === '운영진' || m.role === '휴면') {
+        showToast(`${m.role}은 회비 면제 대상입니다.`);
+        return;
+      }
+      m.dues = m.dues === '납부' ? '미납' : '납부';
+      saveData();
+      renderMembers();
+      showToast(`${m.name} 회비 상태: ${m.dues}`);
+    }
+
+    function toggleMemberNrc(id) {
+      const m = getMemberById(id);
+      if (!m) return;
+      m.nrc = m.nrc === 'O' ? 'X' : 'O';
+      saveData();
+      renderMembers();
+      showToast(`${m.name} NRC 상태: ${m.nrc}`);
+    }
+
+    function buildMemberRowHtml(m) {
+      const roleBadgeMap = {
+        '운영진': 'bg-trtr-neon text-black font-extrabold',
+        '정회원': 'bg-zinc-800 text-zinc-200 font-semibold',
+        '휴면': 'bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold',
+        '탈퇴': 'bg-zinc-900 text-zinc-500 border border-zinc-800',
+        '강퇴': 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+      };
+      const roleClass = roleBadgeMap[m.role] || 'bg-zinc-800 text-zinc-300';
+
+      const isExempt = m.role === '운영진' || m.role === '휴면';
+      const duesVal = isExempt ? '면제' : (m.dues || '미납');
+      let duesBtnClass = 'bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25';
+      if (duesVal === '면제') {
+        duesBtnClass = 'bg-zinc-800/80 text-zinc-400 border border-zinc-700 cursor-default';
+      } else if (duesVal === '납부') {
+        duesBtnClass = 'bg-trtr-neonDim text-trtr-neon border border-trtr-neon/30 hover:bg-trtr-neon hover:text-black';
+      }
+
+      const nrcVal = m.nrc === 'O' ? 'O' : 'X';
+      const nrcBtnClass = nrcVal === 'O'
+        ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-400 hover:text-black'
+        : 'bg-zinc-900 text-zinc-500 border border-zinc-800 hover:text-white';
+
+      const warnBadge = (m.warning && m.warning !== '없음')
+        ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">${m.warning}</span>`
+        : '';
+
+      const instaClean = (m.insta || '').replace(/^@/, '');
+      const instaHtml = instaClean
+        ? `<a href="https://instagram.com/${instaClean}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-zinc-400 hover:text-trtr-neon truncate">@${instaClean}</a>`
+        : '';
+
+      const joinShort = m.joinDate ? m.joinDate.slice(2).replace(/-/g, '.') : '-';
+
+      return `
+        <tr class="hover:bg-zinc-900/50 transition">
+          <td class="py-2.5 px-2 sm:px-4">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-bold text-white text-xs sm:text-sm">${m.name}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] ${roleClass}">${m.role}</span>
+              ${m.mbti && m.mbti !== '미입력' ? `<span class="hidden sm:inline px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 text-[10px] font-display">${m.mbti}</span>` : ''}
+              ${warnBadge}
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-zinc-500">
+              ${m.phone ? `<a href="tel:${m.phone}" class="hover:text-zinc-300 font-display">${m.phone}</a>` : ''}
+              ${instaHtml}
+            </div>
+          </td>
+          <td class="py-2.5 px-1 sm:px-3 text-[11px] sm:text-xs font-display text-zinc-400 whitespace-nowrap">
+            <span class="sm:hidden">${joinShort}</span>
+            <span class="hidden sm:inline">${m.joinDate || '-'}</span>
+          </td>
+          <td class="py-2.5 px-1 sm:px-3 text-center">
+            <button type="button" onclick="toggleMemberDues('${m.id}')" class="px-2 py-1 rounded-lg text-[11px] font-bold transition ${duesBtnClass}">
+              ${duesVal}
+            </button>
+          </td>
+          <td class="py-2.5 px-1 sm:px-3 text-center">
+            <button type="button" onclick="toggleMemberNrc('${m.id}')" class="w-7 h-7 rounded-lg text-xs font-display font-extrabold transition ${nrcBtnClass}">
+              ${nrcVal}
+            </button>
+          </td>
+          <td class="py-2.5 px-1.5 sm:px-4 text-right">
+            <button type="button" onclick="openMemberModal('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-semibold text-zinc-300 hover:text-white transition">
+              수정
+            </button>
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderMembers() {
+      const members = appData.members || [];
+      const activeAll = members.filter(m => m.role === '운영진' || m.role === '정회원');
+      const paidCount = activeAll.filter(m => m.role === '운영진' || m.dues === '납부').length;
+      const unpaidCount = activeAll.filter(m => m.role === '정회원' && m.dues !== '납부').length;
+      const nrcCount = activeAll.filter(m => m.nrc === 'O').length;
+
+      const summaryEl = document.getElementById('member-summary-cards');
+      if (summaryEl) {
+        summaryEl.innerHTML = `
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
+            <div class="text-[11px] sm:text-xs text-zinc-400">활동 크루원</div>
+            <div class="text-xl sm:text-2xl font-display font-black text-white mt-1">${activeAll.length}<span class="text-xs font-normal text-zinc-500 ml-1">명</span></div>
+          </div>
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
+            <div class="text-[11px] sm:text-xs text-zinc-400">회비 완료 / 미납</div>
+            <div class="text-xl sm:text-2xl font-display font-black text-trtr-neon mt-1">${paidCount}<span class="text-xs text-zinc-500 mx-1">/</span><span class="text-rose-400 text-base sm:text-xl">${unpaidCount}</span></div>
+          </div>
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 sm:p-4">
+            <div class="text-[11px] sm:text-xs text-zinc-400">NRC 가입률</div>
+            <div class="text-xl sm:text-2xl font-display font-black text-sky-400 mt-1">${activeAll.length ? Math.round((nrcCount / activeAll.length) * 100) : 0}<span class="text-xs font-normal text-zinc-500 ml-0.5">%</span></div>
+          </div>
+        `;
+      }
+
+      const keyword = (document.getElementById('member-search')?.value || '').trim().toLowerCase();
+      const roleFilter = document.getElementById('member-role-filter')?.value || 'ALL';
+
+      const filtered = members.filter(m => {
+        if (roleFilter !== 'ALL' && m.role !== roleFilter) return false;
+        if (!keyword) return true;
+        return (
+          (m.name || '').toLowerCase().includes(keyword) ||
+          (m.insta || '').toLowerCase().includes(keyword) ||
+          (m.phone || '').toLowerCase().includes(keyword)
+        );
+      });
+
+      const sorter = (a, b) => {
+        let va = a[memberSortKey] || '';
+        let vb = b[memberSortKey] || '';
+        if (memberSortKey === 'dues') {
+          va = (a.role === '운영진' || a.role === '휴면') ? '면제' : (a.dues || '미납');
+          vb = (b.role === '운영진' || b.role === '휴면') ? '면제' : (b.dues || '미납');
+        }
+        const cmp = String(va).localeCompare(String(vb), 'ko');
+        return memberSortAsc ? cmp : -cmp;
+      };
+
+      const activeList = filtered.filter(m => m.role === '운영진' || m.role === '정회원').sort((a, b) => {
+        if (memberSortKey === 'name' && a.role !== b.role) {
+          return a.role === '운영진' ? -1 : 1;
+        }
+        return sorter(a, b);
+      });
+      const dormantList = filtered.filter(m => m.role === '휴면').sort(sorter);
+      const inactiveList = filtered.filter(m => m.role === '탈퇴' || m.role === '강퇴').sort(sorter);
+
+      document.getElementById('active-members-badge').textContent = `${activeList.length}명`;
+      document.getElementById('dormant-members-badge').textContent = `${dormantList.length}명`;
+      document.getElementById('inactive-members-badge').textContent = `${inactiveList.length}명`;
+
+      document.getElementById('active-members-tbody').innerHTML = activeList.length
+        ? activeList.map(buildMemberRowHtml).join('')
+        : `<tr><td colspan="5" class="py-6 text-center text-xs text-zinc-500">해당하는 활동 멤버가 없습니다.</td></tr>`;
+
+      document.getElementById('dormant-members-tbody').innerHTML = dormantList.length
+        ? dormantList.map(buildMemberRowHtml).join('')
+        : `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-500">휴면 멤버가 없습니다.</td></tr>`;
+
+      document.getElementById('inactive-members-tbody').innerHTML = inactiveList.length
+        ? inactiveList.map(buildMemberRowHtml).join('')
+        : `<tr><td colspan="5" class="py-4 text-center text-xs text-zinc-500">탈퇴·강퇴 멤버가 없습니다.</td></tr>`;
+    }
+
+    function handleRoleDuesLock() {
+      const role = document.getElementById('m-role').value;
+      const duesSel = document.getElementById('m-dues');
+      if (role === '운영진' || role === '휴면') {
+        duesSel.value = '면제';
+        duesSel.disabled = true;
+      } else {
+        duesSel.disabled = false;
+        if (duesSel.value === '면제') duesSel.value = '납부';
+      }
+    }
+
+    function openMemberModal(id = null) {
+      const modal = document.getElementById('member-modal');
+      const delBtn = document.getElementById('m-delete-btn');
+      if (id) {
+        const m = getMemberById(id);
+        if (!m) return;
+        document.getElementById('member-modal-title').textContent = '크루원 정보 수정';
+        document.getElementById('m-id').value = m.id;
+        document.getElementById('m-name').value = m.name || '';
+        document.getElementById('m-phone').value = m.phone || '';
+        document.getElementById('m-insta').value = m.insta || '';
+        document.getElementById('m-mbti').value = m.mbti || '미입력';
+        document.getElementById('m-role').value = m.role || '정회원';
+        document.getElementById('m-joinDate').value = m.joinDate || '';
+        document.getElementById('m-dues').value = (m.role === '운영진' || m.role === '휴면') ? '면제' : (m.dues || '미납');
+        document.getElementById('m-nrc').value = m.nrc || 'O';
+        document.getElementById('m-warning').value = m.warning || '없음';
+        document.getElementById('m-pb10k').value = m.pb10k || '';
+        document.getElementById('m-pbHalf').value = m.pbHalf || '';
+        document.getElementById('m-pbFull').value = m.pbFull || '';
+        document.getElementById('m-warningNote').value = m.warningNote || '';
+        delBtn.classList.remove('hidden');
+      } else {
+        document.getElementById('member-modal-title').textContent = '신규 크루원 등록';
+        document.getElementById('m-id').value = '';
+        document.getElementById('m-name').value = '';
+        document.getElementById('m-phone').value = '';
+        document.getElementById('m-insta').value = '';
+        document.getElementById('m-mbti').value = '미입력';
+        document.getElementById('m-role').value = '정회원';
+        document.getElementById('m-joinDate').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('m-dues').value = '납부';
+        document.getElementById('m-nrc').value = 'O';
+        document.getElementById('m-warning').value = '없음';
+        document.getElementById('m-pb10k').value = '';
+        document.getElementById('m-pbHalf').value = '';
+        document.getElementById('m-pbFull').value = '';
+        document.getElementById('m-warningNote').value = '';
+        delBtn.classList.add('hidden');
+      }
+      handleRoleDuesLock();
+      modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveMember(e) {
+      e.preventDefault();
+      const id = document.getElementById('m-id').value;
+      const role = document.getElementById('m-role').value;
+      const payload = {
+        id: id || ('m_' + Date.now()),
+        name: document.getElementById('m-name').value.trim(),
+        phone: document.getElementById('m-phone').value.trim(),
+        insta: document.getElementById('m-insta').value.trim(),
+        mbti: document.getElementById('m-mbti').value,
+        role,
+        joinDate: document.getElementById('m-joinDate').value,
+        dues: (role === '운영진' || role === '휴면') ? '면제' : document.getElementById('m-dues').value,
+        nrc: document.getElementById('m-nrc').value,
+        warning: document.getElementById('m-warning').value,
+        pb10k: document.getElementById('m-pb10k').value.trim(),
+        pbHalf: document.getElementById('m-pbHalf').value.trim(),
+        pbFull: document.getElementById('m-pbFull').value.trim(),
+        warningNote: document.getElementById('m-warningNote').value.trim()
+      };
+
+      if (id) {
+        const idx = appData.members.findIndex(m => m.id === id);
+        if (idx >= 0) appData.members[idx] = payload;
+      } else {
+        appData.members.push(payload);
+      }
+      saveData();
+      closeModal('member-modal');
+      renderMembers();
+      showToast(`${payload.name} 크루원 정보가 저장되었습니다.`);
+    }
+
+    function deleteMemberFromModal() {
+      const id = document.getElementById('m-id').value;
+      const m = getMemberById(id);
+      if (!m) return;
+      if (!confirm(`${m.name} 크루원을 명부에서 완전히 삭제하시겠습니까?`)) return;
+      appData.members = appData.members.filter(x => x.id !== id);
+      saveData();
+      closeModal('member-modal');
+      renderMembers();
+      showToast(`${m.name} 크루원이 삭제되었습니다.`);
+    }
+
+    // ---------- 5. 정기런 & 벙 (EVENTS) ----------
+    function setEventFilter(filter) {
+      eventFilter = filter;
+      ['ALL', '정기런', '벙'].forEach(f => {
+        const btn = document.getElementById(`ev-filter-${f}`);
+        if (!btn) return;
+        if (f === filter) {
+          btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold tab-active transition';
+        } else {
+          btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-trtr-surface border border-trtr-border text-zinc-400 hover:text-white transition';
+        }
+      });
+      renderEvents();
+    }
+
+    function renderEvents() {
+      const grid = document.getElementById('events-grid');
+      if (!grid) return;
+      const list = (appData.events || [])
+        .filter(ev => eventFilter === 'ALL' || ev.type === eventFilter)
+        .sort((a, b) => String(b.datetime).localeCompare(String(a.datetime)));
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full bg-trtr-surface border border-trtr-border rounded-2xl p-8 text-center text-xs sm:text-sm text-zinc-500">등록된 정기런 또는 벙 일정이 없습니다.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(ev => {
+        const host = getMemberById(ev.hostId);
+        const hostName = host ? host.name : '미정';
+        const isRegular = ev.type === '정기런';
+        const badgeClass = isRegular
+          ? 'bg-trtr-neon text-black font-extrabold'
+          : 'bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold';
+
+        const partNames = (ev.participants || [])
+          .map(pid => getMemberById(pid)?.name)
+          .filter(Boolean);
+
+        return `
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs ${badgeClass}">${ev.type}</span>
+                  ${ev.isAdminHost ? `<span class="px-2 py-0.5 rounded-md bg-zinc-800 text-trtr-neon text-[11px] font-bold">운영진 주최</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="openEventModal('${ev.id}')" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300">수정</button>
+                  <button type="button" onclick="deleteEvent('${ev.id}')" class="px-2 py-1 rounded-lg bg-zinc-900 hover:bg-rose-950 border border-zinc-800 text-[11px] text-zinc-500 hover:text-rose-400">삭제</button>
+                </div>
+              </div>
+
+              <h3 class="text-base sm:text-lg font-extrabold text-white">${ev.title}</h3>
+
+              <div class="space-y-1 text-xs text-zinc-400">
+                <div class="flex items-center gap-2"><i data-lucide="calendar" class="w-3.5 h-3.5 text-trtr-neon"></i><span>${formatDateTime(ev.datetime)}</span></div>
+                <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-trtr-neon"></i><span>${ev.location}</span></div>
+                <div class="flex items-center gap-2"><i data-lucide="user-check" class="w-3.5 h-3.5 text-trtr-neon"></i><span>주최: <strong class="text-zinc-200">${hostName}</strong></span></div>
+              </div>
+
+              ${ev.memo ? `<p class="text-xs text-zinc-300 bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-2.5">${ev.memo}</p>` : ''}
+            </div>
+
+            <div class="pt-3 border-t border-trtr-border">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="text-zinc-400 font-semibold">참가 명단</span>
+                <span class="font-display font-extrabold text-trtr-neon">${partNames.length}명</span>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                ${partNames.length
+                  ? partNames.map(n => `<span class="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-200">${n}</span>`).join('')
+                  : `<span class="text-[11px] text-zinc-500">참가자 없음</span>`}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateEventParticipantCount() {
+      const checked = document.querySelectorAll('#ev-participants-box input[type="checkbox"]:checked').length;
+      document.getElementById('ev-part-count').textContent = checked;
+    }
+
+    function autoSyncEventAdminCheck() {
+      const hostId = document.getElementById('ev-hostId').value;
+      const m = getMemberById(hostId);
+      document.getElementById('ev-isAdminHost').checked = Boolean(m && m.role === '운영진');
+    }
+
+    function toggleAllEventParticipants() {
+      const boxes = Array.from(document.querySelectorAll('#ev-participants-box input[type="checkbox"]'));
+      const allChecked = boxes.every(b => b.checked);
+      boxes.forEach(b => { b.checked = !allChecked; });
+      updateEventParticipantCount();
+    }
+
+    function openEventModal(id = null) {
+      const sortedMembers = [...(appData.members || [])]
+        .filter(m => m.role !== '탈퇴' && m.role !== '강퇴')
+        .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+
+      const hostSel = document.getElementById('ev-hostId');
+      hostSel.innerHTML = sortedMembers.map(m => `<option value="${m.id}">${m.name} (${m.role})</option>`).join('');
+
+      const ev = id ? (appData.events || []).find(x => x.id === id) : null;
+      const selectedParts = new Set(ev ? (ev.participants || []) : []);
+
+      document.getElementById('ev-participants-box').innerHTML = sortedMembers.map(m => `
+        <label class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 cursor-pointer hover:border-trtr-neon/50">
+          <input type="checkbox" value="${m.id}" ${selectedParts.has(m.id) ? 'checked' : ''} onchange="updateEventParticipantCount()" class="rounded bg-zinc-900 border-zinc-700 text-trtr-neon focus:ring-0" />
+          <span class="truncate">${m.name}</span>
+        </label>
+      `).join('');
+
+      if (ev) {
+        document.getElementById('event-modal-title').textContent = '일정 수정';
+        document.getElementById('ev-id').value = ev.id;
+        document.getElementById('ev-type').value = ev.type;
+        document.getElementById('ev-title').value = ev.title;
+        hostSel.value = ev.hostId || (sortedMembers[0]?.id || '');
+        document.getElementById('ev-isAdminHost').checked = !!ev.isAdminHost;
+        document.getElementById('ev-datetime').value = ev.datetime || '';
+        document.getElementById('ev-location').value = ev.location || '';
+        document.getElementById('ev-memo').value = ev.memo || '';
+      } else {
+        document.getElementById('event-modal-title').textContent = '정기런 · 벙 등록';
+        document.getElementById('ev-id').value = '';
+        document.getElementById('ev-type').value = '정기런';
+        document.getElementById('ev-title').value = '';
+        if (sortedMembers.length) hostSel.value = sortedMembers[0].id;
+        autoSyncEventAdminCheck();
+        document.getElementById('ev-datetime').value = new Date().toISOString().slice(0, 16);
+        document.getElementById('ev-location').value = '';
+        document.getElementById('ev-memo').value = '';
+      }
+      updateEventParticipantCount();
+      document.getElementById('event-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveEvent(e) {
+      e.preventDefault();
+      const id = document.getElementById('ev-id').value;
+      const participants = Array.from(document.querySelectorAll('#ev-participants-box input[type="checkbox"]:checked')).map(cb => cb.value);
+      const payload = {
+        id: id || ('ev_' + Date.now()),
+        type: document.getElementById('ev-type').value,
+        title: document.getElementById('ev-title').value.trim(),
+        hostId: document.getElementById('ev-hostId').value,
+        isAdminHost: document.getElementById('ev-isAdminHost').checked,
+        datetime: document.getElementById('ev-datetime').value,
+        location: document.getElementById('ev-location').value.trim(),
+        participants,
+        memo: document.getElementById('ev-memo').value.trim()
+      };
+
+      if (id) {
+        const idx = appData.events.findIndex(x => x.id === id);
+        if (idx >= 0) appData.events[idx] = payload;
+      } else {
+        appData.events.push(payload);
+      }
+      saveData();
+      closeModal('event-modal');
+      renderEvents();
+      showToast('일정이 저장되었습니다.');
+    }
+
+    function deleteEvent(id) {
+      if (!confirm('이 일정을 삭제하시겠습니까?')) return;
+      appData.events = appData.events.filter(x => x.id !== id);
+      saveData();
+      renderEvents();
+      showToast('일정이 삭제되었습니다.');
+    }
+
+    // ---------- 6. 대회 & 응원 (RACES) ----------
+    function renderRaces() {
+      const grid = document.getElementById('races-grid');
+      if (!grid) return;
+      const list = [...(appData.races || [])].sort((a, b) => String(b.datetime).localeCompare(String(a.datetime)));
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full bg-trtr-surface border border-trtr-border rounded-2xl p-8 text-center text-xs sm:text-sm text-zinc-500">등록된 대회 일정이 없습니다.</div>`;
+        return;
+      }
+
+      const courses = ['Full', 'Half', '10K', '기타', '응원'];
+      grid.innerHTML = list.map(rc => {
+        const grouped = { Full: [], Half: [], '10K': [], 기타: [], 응원: [] };
+        (rc.participants || []).forEach(p => {
+          const name = p.memberId ? (getMemberById(p.memberId)?.name || '알수없음') : `${p.customName}(게스트)`;
+          const key = grouped[p.course] ? p.course : '기타';
+          grouped[key].push(name);
+        });
+        const totalCount = (rc.participants || []).length;
+
+        return `
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-base sm:text-lg font-extrabold text-white">${rc.name}</h3>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="openRaceModal('${rc.id}')" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300">수정</button>
+                  <button type="button" onclick="deleteRace('${rc.id}')" class="px-2 py-1 rounded-lg bg-zinc-900 hover:bg-rose-950 border border-zinc-800 text-[11px] text-zinc-500 hover:text-rose-400">삭제</button>
+                </div>
+              </div>
+
+              <div class="space-y-1 text-xs text-zinc-400">
+                <div class="flex items-center gap-2"><i data-lucide="calendar" class="w-3.5 h-3.5 text-trtr-neon"></i><span>${formatDateTime(rc.datetime)}</span></div>
+                <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-trtr-neon"></i><span>${rc.location}</span></div>
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-1">
+                ${rc.homepageUrl ? `<a href="${rc.homepageUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-semibold text-trtr-neon"><i data-lucide="globe" class="w-3 h-3"></i><span>공식 홈페이지</span></a>` : ''}
+                ${rc.naverMapUrl ? `<a href="${rc.naverMapUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300"><i data-lucide="navigation" class="w-3 h-3"></i><span>네이버지도</span></a>` : ''}
+              </div>
+
+              ${rc.memo ? `<p class="text-xs text-zinc-300 bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5">${rc.memo}</p>` : ''}
+            </div>
+
+            <div class="space-y-2 pt-3 border-t border-trtr-border">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-zinc-400 font-semibold">코스별 출전 · 응원 현황</span>
+                <span class="font-display font-extrabold text-trtr-neon">총 ${totalCount}명</span>
+              </div>
+              <div class="space-y-1.5">
+                ${courses.map(c => {
+                  const arr = grouped[c];
+                  if (!arr.length) return '';
+                  const tagColor = c === '응원'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                    : 'bg-trtr-neonDim text-trtr-neon border-trtr-neon/30';
+                  return `
+                    <div class="flex items-start gap-2 text-xs bg-zinc-950/70 border border-zinc-800/80 rounded-xl p-2">
+                      <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${tagColor}">${c} (${arr.length})</span>
+                      <div class="flex flex-wrap gap-1 text-zinc-200">${arr.join(', ')}</div>
+                    </div>
+                  `;
+                }).join('') || `<div class="text-[11px] text-zinc-500">배정된 인원이 없습니다.</div>`}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderManualRaceList() {
+      const box = document.getElementById('rc-manual-list');
+      if (!box) return;
+      box.innerHTML = manualRacePeople.map((p, idx) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-zinc-200">
+          <span>${p.customName}</span>
+          <span class="text-trtr-neon font-bold">[${p.course}]</span>
+          <button type="button" onclick="removeManualRacePerson(${idx})" class="text-zinc-500 hover:text-rose-400 ml-0.5">×</button>
+        </span>
+      `).join('');
+    }
+
+    function addManualRacePerson() {
+      const nameInp = document.getElementById('rc-manual-name');
+      const courseSel = document.getElementById('rc-manual-course');
+      const name = nameInp.value.trim();
+      if (!name) return;
+      manualRacePeople.push({ customName: name, course: courseSel.value });
+      nameInp.value = '';
+      renderManualRaceList();
+    }
+
+    function removeManualRacePerson(idx) {
+      manualRacePeople.splice(idx, 1);
+      renderManualRaceList();
+    }
+
+    function openRaceModal(id = null) {
+      const rc = id ? (appData.races || []).find(x => x.id === id) : null;
+      const rosterMap = new Map();
+      manualRacePeople = [];
+
+      if (rc) {
+        (rc.participants || []).forEach(p => {
+          if (p.memberId) rosterMap.set(p.memberId, p.course || 'Half');
+          else if (p.customName) manualRacePeople.push({ customName: p.customName, course: p.course || '응원' });
+        });
+      }
+
+      const sortedMembers = [...(appData.members || [])]
+        .filter(m => m.role !== '탈퇴' && m.role !== '강퇴')
+        .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+
+      document.getElementById('rc-members-box').innerHTML = sortedMembers.map(m => {
+        const checked = rosterMap.has(m.id);
+        const courseVal = rosterMap.get(m.id) || 'Half';
+        return `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800">
+            <label class="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+              <input type="checkbox" data-mid="${m.id}" ${checked ? 'checked' : ''} class="rc-member-cb rounded bg-zinc-900 border-zinc-700 text-trtr-neon focus:ring-0" />
+              <span>${m.name}</span>
+              <span class="text-[10px] text-zinc-500">${m.role}</span>
+            </label>
+            <select data-mid="${m.id}" class="rc-member-course bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-trtr-neon">
+              ${['Full', 'Half', '10K', '기타', '응원'].map(c => `<option value="${c}" ${c === courseVal ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+        `;
+      }).join('');
+
+      if (rc) {
+        document.getElementById('race-modal-title').textContent = '대회 정보 수정';
+        document.getElementById('rc-id').value = rc.id;
+        document.getElementById('rc-name').value = rc.name || '';
+        document.getElementById('rc-homepageUrl').value = rc.homepageUrl || '';
+        document.getElementById('rc-location').value = rc.location || '';
+        document.getElementById('rc-naverMapUrl').value = rc.naverMapUrl || '';
+        document.getElementById('rc-datetime').value = rc.datetime || '';
+        document.getElementById('rc-memo').value = rc.memo || '';
+      } else {
+        document.getElementById('race-modal-title').textContent = '대회 · 응원 등록';
+        document.getElementById('rc-id').value = '';
+        document.getElementById('rc-name').value = '';
+        document.getElementById('rc-homepageUrl').value = '';
+        document.getElementById('rc-location').value = '';
+        document.getElementById('rc-naverMapUrl').value = '';
+        document.getElementById('rc-datetime').value = new Date().toISOString().slice(0, 16);
+        document.getElementById('rc-memo').value = '';
+      }
+
+      renderManualRaceList();
+      document.getElementById('race-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function saveRace(e) {
+      e.preventDefault();
+      const id = document.getElementById('rc-id').value;
+      const participants = [];
+      document.querySelectorAll('.rc-member-cb:checked').forEach(cb => {
+        const mid = cb.dataset.mid;
+        const sel = document.querySelector(`.rc-member-course[data-mid="${mid}"]`);
+        participants.push({ memberId: mid, course: sel ? sel.value : 'Half' });
+      });
+      manualRacePeople.forEach(p => participants.push({ ...p }));
+
+      const payload = {
+        id: id || ('rc_' + Date.now()),
+        name: document.getElementById('rc-name').value.trim(),
+        homepageUrl: document.getElementById('rc-homepageUrl').value.trim(),
+        location: document.getElementById('rc-location').value.trim(),
+        naverMapUrl: document.getElementById('rc-naverMapUrl').value.trim(),
+        datetime: document.getElementById('rc-datetime').value,
+        participants,
+        memo: document.getElementById('rc-memo').value.trim()
+      };
+
+      if (id) {
+        const idx = appData.races.findIndex(x => x.id === id);
+        if (idx >= 0) appData.races[idx] = payload;
+      } else {
+        appData.races.push(payload);
+      }
+      saveData();
+      closeModal('race-modal');
+      renderRaces();
+      showToast('대회 일정이 저장되었습니다.');
+    }
+
+    function deleteRace(id) {
+      if (!confirm('이 대회를 삭제하시겠습니까?')) return;
+      appData.races = appData.races.filter(x => x.id !== id);
+      saveData();
+      renderRaces();
+      showToast('대회가 삭제되었습니다.');
+    }
+
+    // ---------- 7. 유류비 계산기 (FUEL CALCULATOR) ----------
+    function getFuelNum(id) {
+      const el = document.getElementById(id);
+      if (!el) return 0;
+      const v = parseFloat(el.value);
+      return isNaN(v) || v < 0 ? 0 : v;
+    }
+
+    function computeOneWayFuel(cars, people, perCarCost) {
+      if (cars <= 0 || people <= 0) {
+        return { valid: false, isDate: false, rateLabel: '-', total: 0, driverPay: 0, passengerPay: 0 };
+      }
+      const total = Math.round(cars * perCarCost);
+      const ratio = people / cars;
+      if (ratio <= 2) {
+        return { valid: true, isDate: true, rateLabel: '데이트👀 (개별정산)', total, driverPay: 0, passengerPay: 0 };
+      }
+      const passengers = Math.max(1, people - cars);
+      if (ratio <= 3) {
+        const driverPool = total * 0.2;
+        const passengerPool = total * 0.8;
+        return {
+          valid: true,
+          isDate: false,
+          rateLabel: '20% 부담',
+          total,
+          driverPay: Math.round(driverPool / cars),
+          passengerPay: Math.round(passengerPool / passengers)
+        };
+      }
+      return {
+        valid: true,
+        isDate: false,
+        rateLabel: '0% (면제)',
+        total,
+        driverPay: 0,
+        passengerPay: Math.round(total / passengers)
+      };
+    }
+
+    function calculateFuel() {
+      const goCars = getFuelNum('fuel-go-cars');
+      const goPeople = getFuelNum('fuel-go-people');
+      const goPerCar = getFuelNum('fuel-go-gas') + getFuelNum('fuel-go-toll') + getFuelNum('fuel-go-parking') + getFuelNum('fuel-go-etc');
+
+      const backCars = getFuelNum('fuel-back-cars');
+      const backPeople = getFuelNum('fuel-back-people');
+      const backPerCar = getFuelNum('fuel-back-gas') + getFuelNum('fuel-back-toll') + getFuelNum('fuel-back-parking') + getFuelNum('fuel-back-etc');
+
+      const goRes = computeOneWayFuel(goCars, goPeople, goPerCar);
+      const backRes = computeOneWayFuel(backCars, backPeople, backPerCar);
+
+      const roundPerCar = goPerCar + backPerCar;
+      const badgeEl = document.getElementById('fuel-12k-badge');
+      if (badgeEl) {
+        if (roundPerCar === 0) {
+          badgeEl.textContent = '12,000원 기준: 대기';
+          badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-400 border border-zinc-700';
+        } else if (roundPerCar > 12000) {
+          badgeEl.textContent = `왕복 1대당 ${roundPerCar.toLocaleString()}원 → 청구 대상`;
+          badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-trtr-neonDim text-trtr-neon border border-trtr-neon/30';
+        } else {
+          badgeEl.textContent = `왕복 1대당 ${roundPerCar.toLocaleString()}원 → 12,000원 이하 (미청구)`;
+          badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        }
+      }
+
+      document.getElementById('res-go-rate').textContent = goRes.rateLabel;
+      document.getElementById('res-go-total').textContent = `${goRes.total.toLocaleString()}원`;
+      document.getElementById('res-go-driver').textContent = goRes.isDate ? '개별정산' : `${goRes.driverPay.toLocaleString()}원`;
+      document.getElementById('res-go-passenger').textContent = goRes.isDate ? '데이트👀' : `${goRes.passengerPay.toLocaleString()}원`;
+
+      document.getElementById('res-back-rate').textContent = backRes.rateLabel;
+      document.getElementById('res-back-total').textContent = `${backRes.total.toLocaleString()}원`;
+      document.getElementById('res-back-driver').textContent = backRes.isDate ? '개별정산' : `${backRes.driverPay.toLocaleString()}원`;
+      document.getElementById('res-back-passenger').textContent = backRes.isDate ? '데이트👀' : `${backRes.passengerPay.toLocaleString()}원`;
+
+      document.getElementById('card-go-rate').textContent = `부담률 ${goRes.rateLabel}`;
+      document.getElementById('card-go-driver').textContent = goRes.isDate ? '개별정산' : `${goRes.driverPay.toLocaleString()}원`;
+      document.getElementById('card-go-passenger').textContent = goRes.isDate ? '데이트👀' : `${goRes.passengerPay.toLocaleString()}원`;
+
+      document.getElementById('card-back-rate').textContent = `부담률 ${backRes.rateLabel}`;
+      document.getElementById('card-back-driver').textContent = backRes.isDate ? '개별정산' : `${backRes.driverPay.toLocaleString()}원`;
+      document.getElementById('card-back-passenger').textContent = backRes.isDate ? '데이트👀' : `${backRes.passengerPay.toLocaleString()}원`;
+    }
+
+    function loadFuelSample() {
+      document.getElementById('fuel-go-cars').value = 2;
+      document.getElementById('fuel-go-people').value = 7;
+      document.getElementById('fuel-go-gas').value = 25000;
+      document.getElementById('fuel-go-toll').value = 6400;
+      document.getElementById('fuel-go-parking').value = 5000;
+      document.getElementById('fuel-go-etc').value = 0;
+
+      document.getElementById('fuel-back-cars').value = 2;
+      document.getElementById('fuel-back-people').value = 6;
+      document.getElementById('fuel-back-gas').value = 25000;
+      document.getElementById('fuel-back-toll').value = 6400;
+      document.getElementById('fuel-back-parking').value = 0;
+      document.getElementById('fuel-back-etc').value = 0;
+      calculateFuel();
+      showToast('유류비 예시 값이 입력되었습니다.');
+    }
+
+    function resetFuelCalculator() {
+      [
+        'fuel-go-cars', 'fuel-go-people', 'fuel-go-gas', 'fuel-go-toll', 'fuel-go-parking', 'fuel-go-etc',
+        'fuel-back-cars', 'fuel-back-people', 'fuel-back-gas', 'fuel-back-toll', 'fuel-back-parking', 'fuel-back-etc'
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      calculateFuel();
+      showToast('유류비 계산기가 초기화되었습니다.');
+    }
+
+    function copyFuelResult() {
+      const goRate = document.getElementById('res-go-rate').textContent;
+      const goDriver = document.getElementById('res-go-driver').textContent;
+      const goPass = document.getElementById('res-go-passenger').textContent;
+      const backRate = document.getElementById('res-back-rate').textContent;
+      const backDriver = document.getElementById('res-back-driver').textContent;
+      const backPass = document.getElementById('res-back-passenger').textContent;
+
+      const text = [
+        '[TRTR 유류비 정산 안내]',
+        `▶ 갈때 (${goRate})`,
+        `- 탑승자 인당: ${goPass}`,
+        `- 운전자 인당: ${goDriver}`,
+        `▶ 올때 (${backRate})`,
+        `- 탑승자 인당: ${backPass}`,
+        `- 운전자 인당: ${backDriver}`
+      ].join('
+');
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('정산 결과가 클립보드에 복사되었습니다.');
+        }).catch(() => showToast('복사 권한을 확인해 주세요.'));
+      }
+    }
+
+    // ---------- 8. 통계 (STATS) ----------
+    function setStatsPeriod(period) {
+      statsPeriod = period;
+      ['all', 'year', 'month'].forEach(p => {
+        const btn = document.getElementById(`stats-period-${p}`);
+        if (!btn) return;
+        btn.className = p === period
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold tab-active transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
+      });
+      document.getElementById('stats-year-select').classList.toggle('hidden', period !== 'year');
+      document.getElementById('stats-month-select').classList.toggle('hidden', period !== 'month');
+      renderStats();
+    }
+
+    function matchStatsPeriod(dtStr) {
+      if (statsPeriod === 'all') return true;
+      if (!dtStr) return false;
+      if (statsPeriod === 'year') {
+        const y = document.getElementById('stats-year-select').value;
+        return String(dtStr).startsWith(y);
+      }
+      if (statsPeriod === 'month') {
+        const ym = document.getElementById('stats-month-select').value;
+        return String(dtStr).startsWith(ym);
+      }
+      return true;
+    }
+
+    function sortRanking(key) {
+      if (rankingSortKey === key) {
+        rankingSortAsc = !rankingSortAsc;
+      } else {
+        rankingSortKey = key;
+        rankingSortAsc = false;
+      }
+      renderStats();
+    }
+
+    function renderStats() {
+      const events = (appData.events || []).filter(ev => matchStatsPeriod(ev.datetime));
+      const races = (appData.races || []).filter(rc => matchStatsPeriod(rc.datetime));
+
+      const regCount = events.filter(e => e.type === '정기런').length;
+      const bungCount = events.filter(e => e.type === '벙').length;
+      const raceCount = races.length;
+      const totalCheckins =
+        events.reduce((s, e) => s + (e.participants?.length || 0), 0) +
+        races.reduce((s, r) => s + (r.participants?.length || 0), 0);
+
+      const kpiGrid = document.getElementById('stats-kpi-grid');
+      if (kpiGrid) {
+        kpiGrid.innerHTML = `
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3.5 sm:p-4">
+            <div class="text-xs text-zinc-400">정기런 횟수</div>
+            <div class="text-2xl font-display font-black text-trtr-neon mt-1">${regCount}<span class="text-xs text-zinc-500 ml-1">회</span></div>
+          </div>
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3.5 sm:p-4">
+            <div class="text-xs text-zinc-400">벙 개최 횟수</div>
+            <div class="text-2xl font-display font-black text-sky-400 mt-1">${bungCount}<span class="text-xs text-zinc-500 ml-1">회</span></div>
+          </div>
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3.5 sm:p-4">
+            <div class="text-xs text-zinc-400">대회 출전 수</div>
+            <div class="text-2xl font-display font-black text-amber-300 mt-1">${raceCount}<span class="text-xs text-zinc-500 ml-1">개</span></div>
+          </div>
+          <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3.5 sm:p-4">
+            <div class="text-xs text-zinc-400">누적 참여 연인원</div>
+            <div class="text-2xl font-display font-black text-white mt-1">${totalCheckins}<span class="text-xs text-zinc-500 ml-1">명</span></div>
+          </div>
+        `;
+      }
+
+      const includeInactive = document.getElementById('stats-include-inactive')?.checked;
+      const targetMembers = (appData.members || []).filter(m =>
+        includeInactive ? true : (m.role !== '탈퇴' && m.role !== '강퇴')
+      );
+
+      const rows = targetMembers.map(m => {
+        let regular = 0;
+        let bungJoin = 0;
+        let bungHost = 0;
+        let raceRun = 0;
+        let raceCheer = 0;
+
+        events.forEach(ev => {
+          const joined = (ev.participants || []).includes(m.id);
+          if (ev.type === '정기런' && joined) regular += 1;
+          if (ev.type === '벙') {
+            if (joined) bungJoin += 1;
+            if (ev.hostId === m.id) bungHost += 1;
+          }
+        });
+
+        races.forEach(rc => {
+          (rc.participants || []).forEach(p => {
+            if (p.memberId === m.id) {
+              if (p.course === '응원') raceCheer += 1;
+              else raceRun += 1;
+            }
+          });
+        });
+
+        const total = regular + bungJoin + bungHost + raceRun + raceCheer;
+        return { member: m, regular, bungJoin, bungHost, raceRun, raceCheer, total };
+      });
+
+      rows.sort((a, b) => {
+        const diff = a[rankingSortKey] - b[rankingSortKey];
+        if (diff !== 0) return rankingSortAsc ? diff : -diff;
+        return a.member.name.localeCompare(b.member.name, 'ko');
+      });
+
+      const tbody = document.getElementById('ranking-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = rows.map((r, idx) => {
+        const rank = idx + 1;
+        const rankBadge = rank === 1
+          ? '<span class="px-1.5 py-0.5 rounded bg-trtr-neon text-black font-display font-black">1</span>'
+          : (rank <= 3
+            ? `<span class="px-1.5 py-0.5 rounded bg-zinc-800 text-trtr-neon font-display font-bold">${rank}</span>`
+            : `<span class="font-display text-zinc-500">${rank}</span>`);
+
+        return `
+          <tr class="hover:bg-zinc-900/50 transition">
+            <td class="py-2.5 px-0.5 sm:px-3 text-center">${rankBadge}</td>
+            <td class="py-2.5 px-1 sm:px-4 font-bold text-white truncate">${r.member.name}</td>
+            <td class="py-2.5 px-0.5 sm:px-3 text-center font-display text-zinc-300">${r.regular}</td>
+            <td class="py-2.5 px-0.5 sm:px-3 text-center font-display text-zinc-300">${r.bungJoin}</td>
+            <td class="py-2.5 px-0.5 sm:px-3 text-center font-display text-zinc-300">${r.bungHost}</td>
+            <td class="py-2.5 px-0.5 sm:px-3 text-center font-display text-zinc-300">${r.raceRun}</td>
+            <td class="py-2.5 px-0.5 sm:px-3 text-center font-display text-zinc-300">${r.raceCheer}</td>
+            <td class="py-2.5 px-1 sm:px-4 text-center font-display font-black text-trtr-neon">${r.total}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
     // ---------- 9. BOOTSTRAP ON LOAD ----------
     window.onload = function () {
       switchTab('members');
