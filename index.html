@@ -110,22 +110,17 @@
       <div class="mb-8 p-4 rounded-2xl bg-black border border-zinc-800 select-none">
         <svg viewBox="0 0 340 185" class="w-full h-auto block" role="img" aria-label="TRTR RUNNING CREW - THIS RUN, THAT RUN.">
           <g fill="#B8FF5A" font-family="'Inter', 'Pretendard', sans-serif" font-weight="900">
-            <!-- TRTR -->
             <text x="6" y="45" font-size="52" letter-spacing="-2.5">TRTR</text>
-            <!-- Registered Trademark Symbol -->
             <circle cx="151" cy="18" r="10.5" fill="none" stroke="#B8FF5A" stroke-width="2.6"/>
             <text x="151" y="22.5" font-size="13" text-anchor="middle" font-weight="900">R</text>
-            <!-- RUNNING -->
             <text x="6" y="94" font-size="51" letter-spacing="-2">RUNNING</text>
-            <!-- CREW -->
             <text x="6" y="143" font-size="52" letter-spacing="-2">CREW</text>
-            <!-- Tagline -->
             <text x="7" y="172" font-size="16.5" letter-spacing="0.4" font-weight="800">THIS RUN, THAT RUN.</text>
           </g>
         </svg>
       </div>
 
-      <!-- 6 Main Tabs (통계 followed by 엑셀) -->
+      <!-- 6 Main Tabs -->
       <nav class="space-y-1.5">
         <button type="button" onclick="switchTab('members')" data-tab="members" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition">
           <i data-lucide="users" class="w-4 h-4"></i>
@@ -199,9 +194,7 @@
   <main class="flex-1 lg:pl-72 pb-24 lg:pb-10 w-full max-w-full">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 lg:py-8">
 
-      <!-- =================================================================== -->
-      <!-- 1. 명부 (MEMBERS)                                                    -->
-      <!-- =================================================================== -->
+      <!-- 1. 명부 -->
       <section id="tab-members" class="tab-section space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -214,10 +207,8 @@
           </button>
         </div>
 
-        <!-- Summary Cards -->
         <div id="member-summary-cards" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
 
-        <!-- Search & Role Filter -->
         <div class="bg-trtr-surface border border-trtr-border p-3 sm:p-4 rounded-2xl flex flex-col sm:flex-row gap-2.5">
           <div class="relative flex-1">
             <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
@@ -233,7 +224,6 @@
           </select>
         </div>
 
-        <!-- Top Section: 활동 멤버 (운영진 · 정회원) -->
         <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden">
           <div class="px-3.5 sm:px-4 py-3 border-b border-trtr-border bg-zinc-900/60 flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -280,7 +270,6 @@
           </div>
         </div>
 
-        <!-- Middle Section: 휴면 멤버 -->
         <div class="bg-trtr-surface/90 border border-amber-500/25 rounded-2xl overflow-hidden">
           <div class="px-3.5 sm:px-4 py-3 border-b border-zinc-800 bg-amber-950/20 flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -307,7 +296,6 @@
           </div>
         </div>
 
-        <!-- Bottom Section: 탈퇴 · 강퇴 멤버 -->
         <div class="bg-trtr-surface/75 border border-zinc-800 rounded-2xl overflow-hidden">
           <div class="px-3.5 sm:px-4 py-3 border-b border-zinc-800 bg-zinc-900/30 flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -335,9 +323,7 @@
         </div>
       </section>
 
-      <!-- =================================================================== -->
-      <!-- 2. 정기런 & 벙 (EVENTS)                                               -->
-      <!-- =================================================================== -->
+      <!-- 2. 정기런 & 벙 -->
       <section id="tab-events" class="tab-section hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -359,9 +345,7 @@
         <div id="events-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
       </section>
 
-      <!-- =================================================================== -->
-      <!-- 3. 대회 & 응원 (RACES)                                                -->
-      <!-- =================================================================== -->
+      <!-- 3. 대회 & 응원 -->
       <section id="tab-races" class="tab-section hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -377,9 +361,7 @@
         <div id="races-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
       </section>
 
-      <!-- =================================================================== -->
-      <!-- 4. 유류비 (FUEL CALCULATOR - 갈때/올때 분리)                          -->
-      <!-- =================================================================== -->
+      <!-- 4. 유류비 계산기 -->
       <section id="tab-fuel" class="tab-section hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -398,7 +380,6 @@
         </div>
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <!-- Left: Calculator Table & Separated Cards -->
           <div class="xl:col-span-7 bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden">
             <div class="px-4 py-3.5 bg-zinc-900/90 border-b border-trtr-border flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
@@ -515,7 +496,6 @@
               </table>
             </div>
 
-            <!-- Separated Summary Cards -->
             <div class="p-4 bg-zinc-950/80 border-t border-trtr-border grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="rounded-xl bg-emerald-950/30 border border-emerald-500/30 p-3.5 space-y-2">
                 <div class="flex items-center justify-between">
@@ -554,7 +534,6 @@
               </div>
             </div>
 
-            <!-- Copy Action Footer -->
             <div class="p-4 bg-zinc-950 border-t border-trtr-border flex flex-col sm:flex-row items-center justify-between gap-3">
               <div id="fuel-alert-note" class="text-xs text-zinc-400">
                 * 한 대당 왕복 비용이 12,000원 초과 시 청구 대상입니다.
@@ -566,7 +545,6 @@
             </div>
           </div>
 
-          <!-- Right: Spreadsheet Guide & Rules -->
           <div class="xl:col-span-5 space-y-4">
             <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-5 space-y-3">
               <div class="flex items-center gap-2 pb-2.5 border-b border-trtr-border">
@@ -584,7 +562,7 @@
                 </li>
                 <li class="flex items-start gap-2">
                   <span class="text-trtr-neon font-bold mt-0.5">•</span>
-                  <span>갈때, 올때 차량수가 다르다면 <strong class="text-white">12,000원 미만으로 쓴 차량은 제외</strong>합니다. (추가차량이 12,000원 이상인지 수기 계산)</span>
+                  <span>갈때, 올때 차량수가 다르다면 <strong class="text-white">12,000원 미만으로 쓴 차량은 제외</strong>합니다.</span>
                 </li>
                 <li class="flex items-start gap-2">
                   <span class="text-trtr-neon font-bold mt-0.5">•</span>
@@ -593,10 +571,6 @@
                 <li class="flex items-start gap-2">
                   <span class="text-amber-400 font-bold mt-0.5">•</span>
                   <span><strong class="text-amber-300">데이트👀</strong>로 판명 시 계산이 멈추는 것이 정상입니다. 탑승자끼리 편하신대로 정산하세요.</span>
-                </li>
-                <li class="flex items-start gap-2">
-                  <span class="text-trtr-neon font-bold mt-0.5">•</span>
-                  <span>오류 및 수정해야 할 사항은 <strong class="text-trtr-neon">이정현</strong>에게 문의해주세요.</span>
                 </li>
               </ul>
             </div>
@@ -609,7 +583,7 @@
               <div class="space-y-3 text-xs sm:text-[13px] text-zinc-300 leading-relaxed">
                 <div class="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
                   <div class="font-bold text-white mb-1">1. 정산 대상 금액 기준</div>
-                  <p class="text-zinc-400">유류비 + 통행료 + 주차비 왕복 합계가 <strong class="text-trtr-neon">12,000원 초과 시 청구 대상</strong> (네이버 지도 기준)</p>
+                  <p class="text-zinc-400">유류비 + 통행료 + 주차비 왕복 합계가 <strong class="text-trtr-neon">12,000원 초과 시 청구 대상</strong></p>
                 </div>
 
                 <div class="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-2">
@@ -633,9 +607,7 @@
         </div>
       </section>
 
-      <!-- =================================================================== -->
-      <!-- 5. 통계 (STATS)                                                       -->
-      <!-- =================================================================== -->
+      <!-- 5. 통계 -->
       <section id="tab-stats" class="tab-section hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -643,7 +615,6 @@
             <p class="text-xs sm:text-sm text-zinc-400 mt-1">기간별 정기런, 벙 참여·개최, 대회 참가 및 응원 랭킹을 한눈에 확인합니다.</p>
           </div>
 
-          <!-- Period Filter -->
           <div class="flex flex-wrap items-center gap-1.5 bg-trtr-surface p-1.5 rounded-xl border border-trtr-border">
             <button type="button" onclick="setStatsPeriod('all')" id="stats-period-all" class="px-3 py-1.5 rounded-lg text-xs font-bold tab-active transition">전체</button>
             <button type="button" onclick="setStatsPeriod('year')" id="stats-period-year" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition">년도별</button>
@@ -659,10 +630,8 @@
           </div>
         </div>
 
-        <!-- 4 Summary Cards -->
         <div id="stats-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
-        <!-- Personal Ranking Table (Single-line Horizontal Layout) -->
         <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden">
           <div class="p-3.5 sm:p-5 border-b border-trtr-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -698,9 +667,7 @@
         </div>
       </section>
 
-      <!-- =================================================================== -->
-      <!-- 6. 엑셀 (EXCEL & GOOGLE SHEETS SYNC TAB)                              -->
-      <!-- =================================================================== -->
+      <!-- 6. 엑셀 -->
       <section id="tab-excel" class="tab-section hidden space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
@@ -735,7 +702,6 @@
           </div>
         </div>
 
-        <!-- App Data Quick Import Bar -->
         <div class="bg-trtr-surface border border-trtr-border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 text-xs text-zinc-300">
             <span class="px-2 py-0.5 rounded bg-zinc-800 text-trtr-neon font-bold text-[11px]">앱 데이터 가져오기</span>
@@ -757,9 +723,7 @@
           </div>
         </div>
 
-        <!-- Spreadsheet Workbench -->
         <div class="bg-trtr-surface border border-trtr-border rounded-2xl overflow-hidden flex flex-col">
-          <!-- Toolbar -->
           <div class="px-3 py-2 bg-zinc-900/90 border-b border-trtr-border flex flex-wrap items-center gap-1.5 text-xs">
             <span id="excel-selection-badge" class="px-2 py-1 rounded-md bg-zinc-950 border border-zinc-800 font-display font-bold text-[11px] text-trtr-neon">A1</span>
             <button type="button" onclick="copySelectedExcelRange()" title="선택 영역 복사 (Ctrl+C)" class="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 font-semibold text-zinc-200 inline-flex items-center gap-1">
@@ -801,7 +765,6 @@
             <button type="button" onclick="deleteSheetCol()" class="px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-rose-950 border border-zinc-800 text-[11px] font-semibold text-zinc-400 hover:text-rose-300">- 열</button>
           </div>
 
-          <!-- Formula Bar (fx) -->
           <div class="px-3 py-2 bg-zinc-950 border-b border-trtr-border flex items-center gap-2">
             <div id="excel-active-cell-ref" class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 font-display font-extrabold text-xs text-trtr-neon min-w-[54px] text-center">
               A1
@@ -817,12 +780,10 @@
             />
           </div>
 
-          <!-- Grid -->
           <div class="w-full overflow-x-auto max-h-[500px] overflow-y-auto relative bg-zinc-950">
             <table id="excel-grid-table" class="border-collapse text-xs select-none min-w-full"></table>
           </div>
 
-          <!-- Sheet Tabs Bar -->
           <div class="px-2.5 py-2 bg-zinc-900 border-t border-trtr-border flex items-center justify-between gap-2 overflow-x-auto">
             <div id="excel-sheet-tabs" class="flex items-center gap-1.5"></div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -871,9 +832,7 @@
     </button>
   </nav>
 
-  <!-- =================================================================== -->
-  <!-- MODAL 1: 크루원 등록 / 수정                                           -->
-  <!-- =================================================================== -->
+  <!-- MODAL 1: 크루원 등록 / 수정 -->
   <div id="member-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 my-auto">
       <div class="flex items-center justify-between border-b border-trtr-border pb-3">
@@ -958,7 +917,6 @@
           </div>
         </div>
 
-        <!-- PB Records (Stored in data & editable in modal, hidden on main table) -->
         <div class="p-3 rounded-xl bg-zinc-900/75 border border-zinc-800 space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-trtr-neon">개인 최고 기록 (PB)</span>
@@ -998,9 +956,7 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL 2: 정기런 & 벙 등록 / 수정                                       -->
-  <!-- =================================================================== -->
+  <!-- MODAL 2: 정기런 & 벙 등록 / 수정 -->
   <div id="event-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 my-auto">
       <div class="flex items-center justify-between border-b border-trtr-border pb-3">
@@ -1069,9 +1025,7 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL 3: 대회 & 응원 등록 / 수정                                       -->
-  <!-- =================================================================== -->
+  <!-- MODAL 3: 대회 & 응원 등록 / 수정 -->
   <div id="race-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-xl p-5 sm:p-6 space-y-4 my-auto">
       <div class="flex items-center justify-between border-b border-trtr-border pb-3">
@@ -1108,7 +1062,6 @@
           <input type="datetime-local" id="rc-datetime" required class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-trtr-neon" />
         </div>
 
-        <!-- Roster Members Selection (Sorted 가나다 순) -->
         <div>
           <div class="flex items-center justify-between mb-1.5">
             <label class="text-xs text-zinc-400">참가자 및 코스 배정 (가나다 순)</label>
@@ -1117,7 +1070,6 @@
           <div id="rc-members-box" class="max-h-44 overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-xl p-2 space-y-1.5"></div>
         </div>
 
-        <!-- Manual Non-Roster Entry (Single Horizontal Row even on Mobile) -->
         <div class="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-trtr-neon">명부에 없는 인원 수기 추가</span>
@@ -1165,9 +1117,7 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- MODAL 4: FIREBASE CONFIG MODAL (OPTIONAL CLOUD SYNC)                -->
-  <!-- =================================================================== -->
+  <!-- MODAL 4: FIREBASE CONFIG MODAL -->
   <div id="firebase-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-trtr-surface border border-zinc-700 rounded-2xl w-full max-w-md p-5 sm:p-6 space-y-4 my-auto">
       <div class="flex items-center justify-between border-b border-trtr-border pb-3">
@@ -1176,7 +1126,7 @@
       </div>
       <div class="space-y-3 text-xs text-zinc-300">
         <p class="text-zinc-400 leading-relaxed">
-          기본적으로 브라우저 <strong class="text-trtr-neon">localStorage</strong>에 자동 저장되며, 추후 Firebase Realtime/Firestore 연동 구성을 저장해 둘 수 있습니다.
+          기본적으로 브라우저 <strong class="text-trtr-neon">localStorage</strong>에 자동 저장되며, Firebase Realtime Database 연동을 관리할 수 있습니다.
         </p>
         <div>
           <label class="block text-xs text-zinc-400 mb-1">Firebase Project ID (선택)</label>
@@ -1199,11 +1149,8 @@
     </div>
   </div>
 
-  <!-- =================================================================== -->
-  <!-- APPLICATION SCRIPT                                                  -->
-  <!-- =================================================================== -->
+  <!-- APPLICATION SCRIPT -->
   <script>
-    // ---------- 1. INITIAL SAMPLE DATA ----------
     const INITIAL_DATA = {
       members: [
         {
@@ -1321,6 +1268,7 @@
       appId: "1:309515239423:web:dc4e0ed5c403a7a6c3f1ca",
       measurementId: "G-RCPFXLZJLK"
     };
+
     let trtrDbRef = null;
     let isRemoteSyncing = false;
     let firebaseConnected = false;
@@ -1334,13 +1282,12 @@
     let rankingSortAsc = false;
     let manualRacePeople = [];
 
-    // Excel Spreadsheet State
     let activeSheetIdx = 0;
     let selectedCell = { r: 0, c: 0 };
     let selectionAnchor = { r: 0, c: 0 };
     let isDraggingExcel = false;
     let editingCell = null;
-    let internalClipboardMatrix = null; // 2D array of { v, bold, align, bg, comma }
+    let internalClipboardMatrix = null;
 
     function getSelectionBounds(sheet) {
       const maxR = Math.max(0, (sheet?.rows || 1) - 1);
@@ -2296,14 +2243,13 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    // ---------- 2. STORAGE & FIREBASE REALTIME SYNC ----------
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           return {
-            members: Array.isArray(parsed.members) ? parsed.members : JSON.parse(JSON.stringify(INITIAL_DATA.members)),
+            members: Array.isArray(parsed.members) && parsed.members.length ? parsed.members : JSON.parse(JSON.stringify(INITIAL_DATA.members)),
             events: Array.isArray(parsed.events) ? parsed.events : JSON.parse(JSON.stringify(INITIAL_DATA.events)),
             races: Array.isArray(parsed.races) ? parsed.races : JSON.parse(JSON.stringify(INITIAL_DATA.races)),
             sheets: Array.isArray(parsed.sheets) ? parsed.sheets : null,
@@ -2370,9 +2316,9 @@
           }
           isRemoteSyncing = true;
           try {
-            if (Array.isArray(val.members)) appData.members = val.members;
-            if (Array.isArray(val.events)) appData.events = val.events;
-            if (Array.isArray(val.races)) appData.races = val.races;
+            if (Array.isArray(val.members) && val.members.length > 0) appData.members = val.members;
+            if (Array.isArray(val.events) && val.events.length > 0) appData.events = val.events;
+            if (Array.isArray(val.races) && val.races.length > 0) appData.races = val.races;
             if (Array.isArray(val.sheets) && val.sheets.length > 0) appData.sheets = val.sheets;
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
             renderCurrentTab();
@@ -2436,7 +2382,6 @@
       showToast('초기 샘플 데이터로 복원되었습니다.');
     }
 
-    // ---------- 3. COMMON UI HELPERS & NAVIGATION ----------
     let toastTimer = null;
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -2513,7 +2458,6 @@
       renderCurrentTab();
     }
 
-    // ---------- 4. 명부 (MEMBERS) ----------
     function sortMembers(key) {
       if (memberSortKey === key) {
         memberSortAsc = !memberSortAsc;
@@ -2804,7 +2748,6 @@
       showToast(`${m.name} 크루원이 삭제되었습니다.`);
     }
 
-    // ---------- 5. 정기런 & 벙 (EVENTS) ----------
     function setEventFilter(filter) {
       eventFilter = filter;
       ['ALL', '정기런', '벙'].forEach(f => {
@@ -2983,7 +2926,6 @@
       showToast('일정이 삭제되었습니다.');
     }
 
-    // ---------- 6. 대회 & 응원 (RACES) ----------
     function renderRaces() {
       const grid = document.getElementById('races-grid');
       if (!grid) return;
@@ -3182,7 +3124,6 @@
       showToast('대회가 삭제되었습니다.');
     }
 
-    // ---------- 7. 유류비 계산기 (FUEL CALCULATOR) ----------
     function getFuelNum(id) {
       const el = document.getElementById(id);
       if (!el) return 0;
@@ -3314,8 +3255,7 @@
         `▶ 올때 (${backRate})`,
         `- 탑승자 인당: ${backPass}`,
         `- 운전자 인당: ${backDriver}`
-      ].join('
-');
+      ].join('\n');
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
@@ -3324,7 +3264,6 @@
       }
     }
 
-    // ---------- 8. 통계 (STATS) ----------
     function setStatsPeriod(period) {
       statsPeriod = period;
       ['all', 'year', 'month'].forEach(p => {
@@ -3461,12 +3400,11 @@
       }).join('');
     }
 
-    // ---------- 9. BOOTSTRAP ON LOAD ----------
-    window.onload = function () {
+    window.addEventListener('DOMContentLoaded', () => {
       switchTab('members');
       initFirebaseRealtimeSync();
       if (window.lucide) lucide.createIcons();
-    };
+    });
   </script>
 </body>
 </html>
